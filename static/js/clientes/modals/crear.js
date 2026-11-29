@@ -14,6 +14,13 @@ const setCreateSection = (form, selector, visible) => {
     });
 };
 
+const updateCreateSuspensionFields = (form) => {
+    const suspendido = form.querySelector('[name="estado"]').value === 'suspendido';
+    setCreateSection(form, '[data-client-suspension-section]', suspendido);
+    form.querySelector('[name="fecha_suspension"]').required = suspendido;
+    form.querySelector('[name="motivo_suspension"]').required = suspendido;
+};
+
 const updateCreateClientForm = (form) => {
     const type = form.querySelector('[name="tipo"]').value;
     const activity = form.querySelector('[name="actividad"]');
@@ -48,6 +55,7 @@ const updateCreateClientForm = (form) => {
     const esEnLinea = ['portal_web', 'computarizado_en_linea', 'electronica_en_linea'].includes(tipoFacturacion);
     setCreateSection(form, '[data-client-billing-date-section]', esManual);
     setCreateSection(form, '[data-client-billing-status-section]', esEnLinea);
+    updateCreateSuspensionFields(form);
 };
 
 const toggleCreateRepresentativeLegalSection = (form) => {
@@ -63,12 +71,12 @@ const toggleCreateRepresentativeLegalSection = (form) => {
 
 const clientCreateForm = document.querySelector('#modal-crear form');
 
-clientCreateForm?.elements.estado?.addEventListener('change', (event) => {
-    event.currentTarget.value = event.currentTarget.checked ? 'activo' : 'inactivo';
-});
-
 clientCreateForm?.querySelector('[data-toggle-representante-legal]')?.addEventListener('change', (event) => {
     toggleCreateRepresentativeLegalSection(event.currentTarget.closest('form'));
+});
+
+clientCreateForm?.querySelector('[name="estado"]')?.addEventListener('change', () => {
+    updateCreateSuspensionFields(clientCreateForm);
 });
 
 clientCreateForm?.addEventListener('change', (event) => {
@@ -81,6 +89,8 @@ if (clientCreateForm) {
     updateCreateClientForm(clientCreateForm);
     toggleCreateRepresentativeLegalSection(clientCreateForm);
     clientCreateForm.addEventListener('reset', () => {
-        window.setTimeout(() => updateCreateClientForm(clientCreateForm), 0);
+        window.setTimeout(() => {
+            updateCreateClientForm(clientCreateForm);
+        }, 0);
     });
 }

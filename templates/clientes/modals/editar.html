@@ -38,7 +38,13 @@
 		<h3 class="client-form__section-title">Informacion adicional</h3>
 		<label class="client-field"><span>Dirección</span><input name="direccion" data-client-edit-field="direccion" value="{{ datos.direccion|default:'' }}" maxlength="240" autocomplete="street-address">{% if errores.direccion %}<small class="client-field-error">{{ errores.direccion }}</small>{% endif %}</label>
 		<label class="client-field"><span>Observaciones</span><textarea name="observaciones" data-client-edit-field="observaciones" rows="3">{{ datos.observaciones|default:'' }}</textarea></label>
-		<label class="client-check"><input type="checkbox" name="estado" value="activo" data-client-edit-field="estado" {% if datos.estado == 'activo' %}checked{% endif %}> Cliente activo</label>
+		<div class="client-form__row">
+			<label class="client-field"><span>Estado del cliente</span><select name="estado" data-client-edit-field="estado"><option value="activo" {% if datos.estado == 'activo' %}selected{% endif %}>Activo</option><option value="inactivo" {% if datos.estado == 'inactivo' %}selected{% endif %}>Inactivo</option><option value="suspendido" {% if datos.estado == 'suspendido' %}selected{% endif %}>Suspendido</option></select>{% if errores.estado %}<small class="client-field-error">{{ errores.estado }}</small>{% endif %}</label>
+		</div>
+		<div class="client-form__row" data-client-suspension-section {% if datos.estado != 'suspendido' %}hidden{% endif %}>
+			<label class="client-field"><span>Fecha de suspensión</span><input name="fecha_suspension" data-client-edit-field="fecha_suspension" type="date" value="{{ datos.fecha_suspension|default:'' }}">{% if errores.fecha_suspension %}<small class="client-field-error">{{ errores.fecha_suspension }}</small>{% endif %}</label>
+			<label class="client-field"><span>Motivo de suspensión</span><textarea name="motivo_suspension" data-client-edit-field="motivo_suspension" rows="2">{{ datos.motivo_suspension|default:'' }}</textarea>{% if errores.motivo_suspension %}<small class="client-field-error">{{ errores.motivo_suspension }}</small>{% endif %}</label>
+		</div>
 		<footer><button class="button button--quiet" type="button" data-close-modal>Cancelar</button><button class="button button--primary" type="submit">Guardar cambios</button></footer>
 	</form></div>
 </section>

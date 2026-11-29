@@ -25,6 +25,13 @@ const setEditClientSection = (form, selector, visible) => {
     });
 };
 
+const updateEditSuspensionFields = (form) => {
+    const suspendido = form.querySelector('[name="estado"]').value === 'suspendido';
+    setEditClientSection(form, '[data-client-suspension-section]', suspendido);
+    form.querySelector('[name="fecha_suspension"]').required = suspendido;
+    form.querySelector('[name="motivo_suspension"]').required = suspendido;
+};
+
 const updateEditClientForm = (form) => {
     const type = form.querySelector('[name="tipo"]').value;
     const activity = form.querySelector('[name="actividad"]');
@@ -64,6 +71,7 @@ const updateEditClientForm = (form) => {
     const esEnLinea = ['portal_web', 'computarizado_en_linea', 'electronica_en_linea'].includes(tipoFacturacion);
     setEditClientSection(form, '[data-client-billing-date-section]', esManual);
     setEditClientSection(form, '[data-client-billing-status-section]', esEnLinea);
+    updateEditSuspensionFields(form);
 };
 
 const loadClientEditForm = (trigger) => {
@@ -90,7 +98,10 @@ const loadClientEditForm = (trigger) => {
         telefono: trigger.dataset.clientPhone,
         whatsapp: trigger.dataset.clientWhatsapp,
         direccion: trigger.dataset.clientAddress,
+        estado: trigger.dataset.clientStatusValue,
         fecha_inicio: trigger.dataset.clientStartDate,
+        fecha_suspension: trigger.dataset.clientSuspensionDate,
+        motivo_suspension: trigger.dataset.clientSuspensionReason,
         tipo_facturacion: trigger.dataset.clientBillingType,
         fecha_vencimiento_facturacion: trigger.dataset.clientBillingExpiry,
         estado_facturacion: trigger.dataset.clientBillingStatus,
@@ -114,7 +125,6 @@ const loadClientEditForm = (trigger) => {
     }
     form.dataset.originalType = trigger.dataset.clientTypeValue || '';
     form.dataset.originalActivity = trigger.dataset.clientActivityValue || '';
-    form.querySelector('[data-client-edit-field="estado"]').checked = trigger.dataset.clientStatusValue === 'activo';
     updateEditClientForm(form);
     toggleRepresentanteLegalSection(form);
 };
@@ -126,15 +136,11 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('change', (event) => {
     const form = event.target.closest('[data-client-edit-form]');
-    if (form && event.target.matches('[name="tipo_facturacion"]')) {
+    if (form && event.target.matches('[name="tipo"], [name="actividad"], [name="tiene_seprec"], [name="forma_juridica"], [name="cambio_contador"], [name="tipo_facturacion"]')) {
         updateEditClientForm(form);
     }
-});
-
-document.addEventListener('change', (event) => {
-    const form = event.target.closest('[data-client-edit-form]');
-    if (form && event.target.matches('[name="tipo"], [name="actividad"], [name="tiene_seprec"], [name="forma_juridica"], [name="cambio_contador"]')) {
-        updateEditClientForm(form);
+    if (form && event.target.matches('[name="estado"]')) {
+        updateEditSuspensionFields(form);
     }
     const checkbox = event.target.closest('[data-toggle-representante-legal]');
     if (!checkbox) return;
@@ -142,9 +148,6 @@ document.addEventListener('change', (event) => {
 });
 
 const clientEditForm = document.querySelector('#modal-editar form');
-clientEditForm?.elements.estado?.addEventListener('change', (event) => {
-    event.currentTarget.value = event.currentTarget.checked ? 'activo' : 'inactivo';
-});
 
 if (clientEditForm) {
     updateEditClientForm(clientEditForm);

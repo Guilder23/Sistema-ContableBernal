@@ -53,6 +53,8 @@ class GestionClientesTests(TestCase):
 		self.assertContains(response, 'Tiene SEPREC')
 		self.assertContains(response, 'Tiene ROE')
 		self.assertContains(response, 'Tipo de facturación')
+		self.assertContains(response, 'Suspendido')
+		self.assertContains(response, 'Fecha de suspensión')
 		self.assertContains(response, 'Nombre completo del representante legal')
 		self.assertContains(response, 'Potosí')
 		self.assertContains(response, 'Santa Cruz')
@@ -82,6 +84,56 @@ class GestionClientesTests(TestCase):
 		self.assertContains(respuesta, f'data-client-legal-form="{cliente.forma_juridica}"')
 		self.assertContains(respuesta, f'data-client-activity-value="{cliente.actividad}"')
 		self.assertContains(respuesta, f'data-client-phone="{cliente.telefono}"')
+
+	def test_cliente_suspendido_guarda_fecha_y_motivo(self):
+		response = self.client.post('/clientes/crear/', self.datos_cliente(
+			estado=Cliente.Estado.SUSPENDIDO,
+			fecha_suspension='2026-11-29',
+			motivo_suspension='Incumplimiento de requisitos',
+		))
+		cliente = Cliente.objects.get(nit='123456789')
+		self.assertRedirects(response, f'/clientes/{cliente.pk}/')
+		self.assertEqual(cliente.estado, Cliente.Estado.SUSPENDIDO)
+		self.assertEqual(cliente.fecha_suspension.isoformat(), '2026-11-29')
+		self.assertEqual(cliente.motivo_suspension, 'Incumplimiento de requisitos')
+
+	def test_ficha_integral_muestra_datos_registrados(self):
+		cliente = Cliente.objects.create(
+			nombre='Ana Flores',
+			tipo=Cliente.Tipo.PERSONA_NATURAL,
+			actividad=Cliente.Actividad.PROFESIONAL,
+			nit='987654321',
+			ci='1234567',
+			ci_complemento='A',
+			ci_expedido='LP',
+			fecha_nacimiento=date(1990, 2, 15),
+			telefono='70123456',
+			whatsapp='76543210',
+			direccion='Av. Principal',
+			estado=Cliente.Estado.SUSPENDIDO,
+			fecha_suspension=date(2026, 11, 29),
+			motivo_suspension='Incumplimiento documental',
+			tipo_facturacion=Cliente.TipoFacturacion.MANUAL,
+			fecha_vencimiento_facturacion=date(2026, 12, 15),
+			tiene_representante_legal=True,
+			representante_legal_nombre='Carlos Flores',
+			representante_legal_carnet='7654321',
+			representante_legal_complemento='B',
+			representante_legal_expedido=Cliente.DepartamentoExpedicion.LA_PAZ,
+			representante_legal_celular='71234567',
+			representante_legal_fecha_nacimiento=date(1985, 5, 10),
+		)
+		response = self.client.get(f'/clientes/{cliente.pk}/')
+		self.assertContains(response, 'Cédula de Identidad (CI)')
+		self.assertContains(response, '1234567')
+		self.assertContains(response, 'Complemento de CI')
+		self.assertContains(response, 'Fecha de suspensión')
+		self.assertContains(response, 'Incumplimiento documental')
+		self.assertContains(response, 'Fecha de vencimiento')
+		self.assertContains(response, 'Carlos Flores')
+		self.assertContains(response, 'La Paz')
+		self.assertContains(response, 'client-status-badge--suspendido')
+		self.assertContains(response, 'client-badge-pill--suspendido')
 
 	def test_credenciales_sin_autorizacion_no_se_muestran_en_otras_secciones(self):
 		cliente = Cliente.objects.create(

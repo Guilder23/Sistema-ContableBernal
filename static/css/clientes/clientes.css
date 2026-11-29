@@ -183,6 +183,11 @@
   background: #f8e9e5;
   color: #a34d3c;
 }
+.client-status--suspendido {
+  background: #fff4d6;
+  color: #946400;
+  border: 1px solid #f0d493;
+}
 .client-actions {
   display: flex;
   align-items: center;

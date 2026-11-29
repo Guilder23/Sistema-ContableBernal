@@ -72,6 +72,36 @@
   color: #b9342b;
   border-color: #f6c0bc;
 }
+.client-badge-pill--suspendido {
+  background: #fff4d6;
+  color: #946400;
+  border-color: #f0d493;
+}
+.client-status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.client-status-badge--activo {
+  background: #e6f7ec;
+  color: #1a743b;
+  border-color: #b5e4c3;
+}
+.client-status-badge--inactivo {
+  background: #fbeae8;
+  color: #b9342b;
+  border-color: #f6c0bc;
+}
+.client-status-badge--suspendido {
+  background: #fff4d6;
+  color: #946400;
+  border-color: #f0d493;
+}
 .client-hero-actions {
   display: flex;
   gap: 10px;

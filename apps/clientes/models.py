@@ -57,6 +57,7 @@ class Cliente(models.Model):
 	class Estado(models.TextChoices):
 		ACTIVO = 'activo', 'Activo'
 		INACTIVO = 'inactivo', 'Inactivo'
+		SUSPENDIDO = 'suspendido', 'Suspendido'
 
 	nombre = models.CharField(max_length=180)
 	razon_social = models.CharField(max_length=180, blank=True, default='')
@@ -79,6 +80,8 @@ class Cliente(models.Model):
 	correo = models.EmailField(blank=True)
 	direccion = models.CharField(max_length=240, blank=True)
 	estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.ACTIVO)
+	fecha_suspension = models.DateField(null=True, blank=True)
+	motivo_suspension = models.TextField(blank=True)
 	fecha_inicio = models.DateField(null=True, blank=True)
 	tipo_facturacion = models.CharField(max_length=28, choices=TipoFacturacion.choices, blank=True, default='')
 	fecha_vencimiento_facturacion = models.DateField(null=True, blank=True)

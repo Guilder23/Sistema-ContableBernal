@@ -96,7 +96,9 @@ def _datos_formulario(request, cliente=None):
 			'whatsapp': request.POST.get('whatsapp', '').strip(),
 			'correo': cliente.correo if cliente else '',
 			'direccion': request.POST.get('direccion', '').strip(),
-			'estado': Cliente.Estado.ACTIVO if request.POST.get('estado') == 'activo' else Cliente.Estado.INACTIVO,
+			'estado': request.POST.get('estado', Cliente.Estado.ACTIVO).strip(),
+			'fecha_suspension': request.POST.get('fecha_suspension', '').strip(),
+			'motivo_suspension': request.POST.get('motivo_suspension', '').strip(),
 			'fecha_inicio': request.POST.get('fecha_inicio', '').strip(),
 			'tipo_facturacion': request.POST.get('tipo_facturacion', '').strip(),
 			'fecha_vencimiento_facturacion': request.POST.get('fecha_vencimiento_facturacion', '').strip(),
@@ -119,6 +121,7 @@ def _datos_formulario(request, cliente=None):
 			'fecha_cambio_contador': '',
 			'actividad': '', 'telefono': '', 'whatsapp': '',
 			'correo': '', 'direccion': '', 'estado': Cliente.Estado.ACTIVO,
+			'fecha_suspension': '', 'motivo_suspension': '',
 			'fecha_inicio': '', 'tipo_facturacion': '', 'fecha_vencimiento_facturacion': '',
 			'estado_facturacion': '',
 			'tiene_representante_legal': False,
@@ -148,6 +151,8 @@ def _datos_formulario(request, cliente=None):
 		'correo': cliente.correo,
 		'direccion': cliente.direccion,
 		'estado': cliente.estado,
+		'fecha_suspension': cliente.fecha_suspension.isoformat() if cliente.fecha_suspension else '',
+		'motivo_suspension': cliente.motivo_suspension,
 		'fecha_inicio': cliente.fecha_inicio.isoformat() if cliente.fecha_inicio else '',
 		'tipo_facturacion': cliente.tipo_facturacion,
 		'fecha_vencimiento_facturacion': cliente.fecha_vencimiento_facturacion.isoformat() if cliente.fecha_vencimiento_facturacion else '',
@@ -223,6 +228,13 @@ def _validar_formulario(request, cliente=None):
 		errores['razon_social'] = 'Ingresa la razón social o nombre de la empresa.'
 	if datos['estado'] not in {valor for valor, _ in Cliente.Estado.choices}:
 		errores['estado'] = 'Selecciona un estado válido.'
+	if datos['estado'] == Cliente.Estado.SUSPENDIDO:
+		if not datos['fecha_suspension']:
+			errores['fecha_suspension'] = 'Indica la fecha de suspensión.'
+		elif parse_date(datos['fecha_suspension']) is None:
+			errores['fecha_suspension'] = 'Ingresa una fecha de suspensión válida.'
+		if not datos['motivo_suspension']:
+			errores['motivo_suspension'] = 'Indica el motivo de la suspensión.'
 	if datos['fecha_inicio'] and parse_date(datos['fecha_inicio']) is None:
 		errores['fecha_inicio'] = 'Ingresa una fecha válida.'
 	if datos['cambio_contador']:
@@ -290,6 +302,16 @@ def _guardar_cliente(request, cliente=None):
 		cliente.correo = datos['correo']
 		cliente.direccion = datos['direccion']
 		cliente.estado = datos['estado']
+		cliente.fecha_suspension = (
+			parse_date(datos['fecha_suspension'])
+			if datos['estado'] == Cliente.Estado.SUSPENDIDO and datos['fecha_suspension']
+			else None
+		)
+		cliente.motivo_suspension = (
+			datos['motivo_suspension']
+			if datos['estado'] == Cliente.Estado.SUSPENDIDO
+			else ''
+		)
 		cliente.fecha_inicio = parse_date(datos['fecha_inicio']) if datos['fecha_inicio'] else None
 		cliente.tipo_facturacion = datos['tipo_facturacion']
 		tipos_en_linea = {
