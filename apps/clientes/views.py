@@ -100,7 +100,7 @@ def _datos_formulario(request, cliente=None):
 			'fecha_inicio': request.POST.get('fecha_inicio', '').strip(),
 			'tipo_facturacion': request.POST.get('tipo_facturacion', '').strip(),
 			'fecha_vencimiento_facturacion': request.POST.get('fecha_vencimiento_facturacion', '').strip(),
-			'fecha_habilitacion_facturacion': request.POST.get('fecha_habilitacion_facturacion', '').strip(),
+			'estado_facturacion': request.POST.get('estado_facturacion', '').strip(),
 			'tiene_representante_legal': request.POST.get('tiene_representante_legal') in {'1', 'on', 'true', 'True'},
 			'representante_legal_nombre': request.POST.get('representante_legal_nombre', '').strip(),
 			'representante_legal_carnet': request.POST.get('representante_legal_carnet', '').strip(),
@@ -120,7 +120,7 @@ def _datos_formulario(request, cliente=None):
 			'actividad': '', 'telefono': '', 'whatsapp': '',
 			'correo': '', 'direccion': '', 'estado': Cliente.Estado.ACTIVO,
 			'fecha_inicio': '', 'tipo_facturacion': '', 'fecha_vencimiento_facturacion': '',
-			'fecha_habilitacion_facturacion': '',
+			'estado_facturacion': '',
 			'tiene_representante_legal': False,
 			'representante_legal_nombre': '', 'representante_legal_carnet': '', 'representante_legal_complemento': '',
 			'representante_legal_expedido': '', 'representante_legal_celular': '', 'representante_legal_fecha_nacimiento': '',
@@ -151,7 +151,7 @@ def _datos_formulario(request, cliente=None):
 		'fecha_inicio': cliente.fecha_inicio.isoformat() if cliente.fecha_inicio else '',
 		'tipo_facturacion': cliente.tipo_facturacion,
 		'fecha_vencimiento_facturacion': cliente.fecha_vencimiento_facturacion.isoformat() if cliente.fecha_vencimiento_facturacion else '',
-		'fecha_habilitacion_facturacion': cliente.fecha_habilitacion_facturacion.isoformat() if cliente.fecha_habilitacion_facturacion else '',
+		'estado_facturacion': cliente.estado_facturacion,
 		'tiene_representante_legal': cliente.tiene_representante_legal,
 		'representante_legal_nombre': cliente.representante_legal_nombre,
 		'representante_legal_carnet': cliente.representante_legal_carnet,
@@ -194,6 +194,10 @@ def _validar_formulario(request, cliente=None):
 			errores['representante_legal_nombre'] = 'El nombre del representante legal es obligatorio.'
 		if not datos['representante_legal_carnet']:
 			errores['representante_legal_carnet'] = 'El número de carnet del representante legal es obligatorio.'
+		if datos['representante_legal_expedido'] and datos['representante_legal_expedido'] not in {
+			valor for valor, _ in Cliente.DepartamentoExpedicion.choices
+		}:
+			errores['representante_legal_expedido'] = 'Selecciona un departamento válido.'
 	if datos['fecha_nacimiento'] and parse_date(datos['fecha_nacimiento']) is None:
 		errores['fecha_nacimiento'] = 'Ingresa una fecha de nacimiento válida.'
 	if datos['representante_legal_fecha_nacimiento'] and parse_date(datos['representante_legal_fecha_nacimiento']) is None:
@@ -230,13 +234,21 @@ def _validar_formulario(request, cliente=None):
 		valor for valor, _ in Cliente.TipoFacturacion.choices
 	}:
 		errores['tipo_facturacion'] = 'Selecciona un tipo de facturación válido.'
-	if datos['fecha_vencimiento_facturacion']:
+	tipos_en_linea = {
+		Cliente.TipoFacturacion.PORTAL_WEB,
+		Cliente.TipoFacturacion.COMPUTARIZADO_EN_LINEA,
+		Cliente.TipoFacturacion.ELECTRONICA_EN_LINEA,
+	}
+	if datos['tipo_facturacion'] in tipos_en_linea:
+		if datos['estado_facturacion'] not in {
+			valor for valor, _ in Cliente.EstadoFacturacion.choices
+		}:
+			errores['estado_facturacion'] = 'Selecciona si la facturación está habilitada o pendiente.'
+	if datos['tipo_facturacion'] == Cliente.TipoFacturacion.MANUAL and datos['fecha_vencimiento_facturacion']:
 		if parse_date(datos['fecha_vencimiento_facturacion']) is None:
 			errores['fecha_vencimiento_facturacion'] = 'Ingresa una fecha de vencimiento válida.'
 		elif not datos['tipo_facturacion']:
 			errores['tipo_facturacion'] = 'Selecciona el tipo de facturación para registrar el vencimiento.'
-	if datos['fecha_habilitacion_facturacion'] and parse_date(datos['fecha_habilitacion_facturacion']) is None:
-		errores['fecha_habilitacion_facturacion'] = 'Ingresa una fecha de habilitación válida.'
 	return datos, errores
 
 
@@ -280,15 +292,20 @@ def _guardar_cliente(request, cliente=None):
 		cliente.estado = datos['estado']
 		cliente.fecha_inicio = parse_date(datos['fecha_inicio']) if datos['fecha_inicio'] else None
 		cliente.tipo_facturacion = datos['tipo_facturacion']
+		tipos_en_linea = {
+			Cliente.TipoFacturacion.PORTAL_WEB,
+			Cliente.TipoFacturacion.COMPUTARIZADO_EN_LINEA,
+			Cliente.TipoFacturacion.ELECTRONICA_EN_LINEA,
+		}
 		cliente.fecha_vencimiento_facturacion = (
 			parse_date(datos['fecha_vencimiento_facturacion'])
-			if datos['fecha_vencimiento_facturacion']
+			if datos['tipo_facturacion'] == Cliente.TipoFacturacion.MANUAL and datos['fecha_vencimiento_facturacion']
 			else None
 		)
-		cliente.fecha_habilitacion_facturacion = (
-			parse_date(datos['fecha_habilitacion_facturacion'])
-			if datos['fecha_habilitacion_facturacion']
-			else None
+		cliente.estado_facturacion = (
+			datos['estado_facturacion']
+			if datos['tipo_facturacion'] in tipos_en_linea
+			else ''
 		)
 		cliente.tiene_representante_legal = bool(datos['tiene_representante_legal'])
 		cliente.representante_legal_nombre = datos['representante_legal_nombre']
@@ -364,6 +381,7 @@ def _contexto_listado(request, datos=None, errores=None, modal_activo='', client
 		'formas_juridicas': Cliente.FormaJuridica.choices,
 		'actividades': Cliente.Actividad.choices,
 		'tipos_facturacion': Cliente.TipoFacturacion.choices,
+		'departamentos_expedicion': Cliente.DepartamentoExpedicion.choices,
 		'estados': Cliente.Estado.choices,
 		'puede_gestionar': puede_gestionar,
 		'datos': datos or {},
@@ -508,5 +526,6 @@ def detalle(request, cliente_id):
 		'formas_juridicas': Cliente.FormaJuridica.choices,
 		'actividades': Cliente.Actividad.choices,
 		'tipos_facturacion': Cliente.TipoFacturacion.choices,
+		'departamentos_expedicion': Cliente.DepartamentoExpedicion.choices,
 		'estados': Cliente.Estado.choices,
 	})

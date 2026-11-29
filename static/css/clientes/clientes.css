@@ -304,6 +304,15 @@
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+.client-form__row--representante-nombre {
+  grid-template-columns: 1fr;
+}
+.client-form__row--representante-identidad {
+  grid-template-columns: 1.1fr .7fr 1fr;
+}
+.client-form__row--ci {
+  grid-template-columns: 1fr 1fr 1fr;
+}
 .client-check {
   display: flex;
   align-items: center;

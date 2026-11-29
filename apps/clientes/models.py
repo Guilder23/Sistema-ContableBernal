@@ -20,6 +20,21 @@ class Cliente(models.Model):
 		COMPUTARIZADO_EN_LINEA = 'computarizado_en_linea', 'Computarizado en línea'
 		ELECTRONICA_EN_LINEA = 'electronica_en_linea', 'Electrónica en línea'
 
+	class EstadoFacturacion(models.TextChoices):
+		HABILITADO = 'habilitado', 'Habilitado'
+		PENDIENTE = 'pendiente', 'Pendiente'
+
+	class DepartamentoExpedicion(models.TextChoices):
+		CHUQUISACA = 'chuquisaca', 'Chuquisaca'
+		LA_PAZ = 'la_paz', 'La Paz'
+		COCHABAMBA = 'cochabamba', 'Cochabamba'
+		ORURO = 'oruro', 'Oruro'
+		POTOSI = 'potosi', 'Potosí'
+		TARIJA = 'tarija', 'Tarija'
+		SANTA_CRUZ = 'santa_cruz', 'Santa Cruz'
+		BENI = 'beni', 'Beni'
+		PANDO = 'pando', 'Pando'
+
 	class Actividad(models.TextChoices):
 		PROFESIONAL = 'profesional', 'Profesional'
 		TECNICO = 'tecnico', 'Técnico'
@@ -67,7 +82,7 @@ class Cliente(models.Model):
 	fecha_inicio = models.DateField(null=True, blank=True)
 	tipo_facturacion = models.CharField(max_length=28, choices=TipoFacturacion.choices, blank=True, default='')
 	fecha_vencimiento_facturacion = models.DateField(null=True, blank=True)
-	fecha_habilitacion_facturacion = models.DateField(null=True, blank=True)
+	estado_facturacion = models.CharField(max_length=12, choices=EstadoFacturacion.choices, blank=True, default='')
 	evento_vencimiento_facturacion = models.OneToOneField(
 		'agenda.EventoAgenda',
 		null=True,
@@ -79,7 +94,7 @@ class Cliente(models.Model):
 	representante_legal_nombre = models.CharField(max_length=180, blank=True, default='')
 	representante_legal_carnet = models.CharField(max_length=20, blank=True, default='')
 	representante_legal_complemento = models.CharField(max_length=10, blank=True, default='')
-	representante_legal_expedido = models.CharField(max_length=20, blank=True, default='')
+	representante_legal_expedido = models.CharField(max_length=20, choices=DepartamentoExpedicion.choices, blank=True, default='')
 	representante_legal_celular = models.CharField(max_length=30, blank=True, default='')
 	representante_legal_fecha_nacimiento = models.DateField(null=True, blank=True)
 	observaciones = models.TextField(blank=True)

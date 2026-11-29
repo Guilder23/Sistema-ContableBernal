@@ -4,7 +4,7 @@ const toggleRepresentanteLegalSection = (form) => {
     if (!checkbox || !section) return;
     const enabled = checkbox.checked;
     section.hidden = !enabled;
-    section.querySelectorAll('input, textarea').forEach((field) => {
+    section.querySelectorAll('input, select, textarea').forEach((field) => {
         field.disabled = !enabled;
     });
 };
@@ -59,6 +59,11 @@ const updateEditClientForm = (form) => {
     form.querySelector('[name="forma_juridica_detalle"]').required = juridica && forma === 'otra';
     form.querySelector('[name="actividad_detalle"]').required = otraActividad;
     form.querySelector('[name="fecha_cambio_contador"]').required = cambioContador;
+    const tipoFacturacion = form.querySelector('[name="tipo_facturacion"]').value;
+    const esManual = tipoFacturacion === 'manual';
+    const esEnLinea = ['portal_web', 'computarizado_en_linea', 'electronica_en_linea'].includes(tipoFacturacion);
+    setEditClientSection(form, '[data-client-billing-date-section]', esManual);
+    setEditClientSection(form, '[data-client-billing-status-section]', esEnLinea);
 };
 
 const loadClientEditForm = (trigger) => {
@@ -88,7 +93,7 @@ const loadClientEditForm = (trigger) => {
         fecha_inicio: trigger.dataset.clientStartDate,
         tipo_facturacion: trigger.dataset.clientBillingType,
         fecha_vencimiento_facturacion: trigger.dataset.clientBillingExpiry,
-        fecha_habilitacion_facturacion: trigger.dataset.clientBillingEnabledDate,
+        estado_facturacion: trigger.dataset.clientBillingStatus,
         tiene_representante_legal: trigger.dataset.clientHasRepresentative,
         representante_legal_nombre: trigger.dataset.clientRepresentativeName,
         representante_legal_carnet: trigger.dataset.clientRepresentativeId,
@@ -117,6 +122,13 @@ const loadClientEditForm = (trigger) => {
 document.addEventListener('click', (event) => {
     const trigger = event.target.closest('[data-open-modal="modal-editar"]');
     if (trigger) loadClientEditForm(trigger);
+});
+
+document.addEventListener('change', (event) => {
+    const form = event.target.closest('[data-client-edit-form]');
+    if (form && event.target.matches('[name="tipo_facturacion"]')) {
+        updateEditClientForm(form);
+    }
 });
 
 document.addEventListener('change', (event) => {

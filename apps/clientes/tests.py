@@ -53,7 +53,10 @@ class GestionClientesTests(TestCase):
 		self.assertContains(response, 'Tiene SEPREC')
 		self.assertContains(response, 'Tiene ROE')
 		self.assertContains(response, 'Tipo de facturación')
-		self.assertContains(response, 'Fecha de habilitación')
+		self.assertContains(response, 'Nombre completo del representante legal')
+		self.assertContains(response, 'Potosí')
+		self.assertContains(response, 'Santa Cruz')
+		self.assertNotContains(response, 'Fecha de habilitación')
 		self.assertNotContains(response, 'Correo')
 		html = response.content.decode()
 		for modal in ('crear', 'ver', 'editar', 'eliminar'):
@@ -108,7 +111,7 @@ class GestionClientesTests(TestCase):
 			'representante_legal_nombre': 'Ana Maria Flores',
 			'representante_legal_carnet': '4567890',
 			'representante_legal_complemento': 'B',
-			'representante_legal_expedido': 'CBBA',
+			'representante_legal_expedido': Cliente.DepartamentoExpedicion.COCHABAMBA,
 			'representante_legal_celular': '76543210',
 			'representante_legal_fecha_nacimiento': '1985-05-20',
 		})
@@ -122,7 +125,7 @@ class GestionClientesTests(TestCase):
 		self.assertEqual(cliente.representante_legal_nombre, 'Ana Maria Flores')
 		self.assertEqual(cliente.representante_legal_carnet, '4567890')
 		self.assertEqual(cliente.representante_legal_complemento, 'B')
-		self.assertEqual(cliente.representante_legal_expedido, 'CBBA')
+		self.assertEqual(cliente.representante_legal_expedido, Cliente.DepartamentoExpedicion.COCHABAMBA)
 		self.assertEqual(cliente.representante_legal_celular, '76543210')
 		self.assertEqual(cliente.representante_legal_fecha_nacimiento.isoformat(), '1985-05-20')
 		self.assertEqual(cliente.fecha_cambio_contador, '2025-02')
@@ -190,31 +193,25 @@ class GestionClientesTests(TestCase):
 
 	def test_vencimiento_facturacion_crea_actualiza_y_quita_recordatorio_de_agenda(self):
 		fecha_vencimiento = timezone.localdate() + timedelta(days=30)
-		fecha_habilitacion = timezone.localdate() - timedelta(days=30)
 		response = self.client.post('/clientes/crear/', self.datos_cliente(
 			tipo_facturacion=Cliente.TipoFacturacion.MANUAL,
 			fecha_vencimiento_facturacion=fecha_vencimiento.isoformat(),
-			fecha_habilitacion_facturacion=fecha_habilitacion.isoformat(),
 		))
 		cliente = Cliente.objects.get(nit='123456789')
 		self.assertRedirects(response, f'/clientes/{cliente.pk}/')
-		self.assertEqual(cliente.fecha_habilitacion_facturacion, fecha_habilitacion)
 		evento = EventoAgenda.objects.get(pk=cliente.evento_vencimiento_facturacion_id)
 		self.assertEqual(evento.fecha, fecha_vencimiento)
 		self.assertEqual(evento.tipo, EventoAgenda.Tipo.RECORDATORIO)
 		self.assertIn('Notificar vencimiento', evento.titulo)
 
-		fecha_actualizada = fecha_vencimiento + timedelta(days=10)
 		response = self.client.post(f'/clientes/{cliente.pk}/editar/', self.datos_cliente(
 			tipo_facturacion=Cliente.TipoFacturacion.PORTAL_WEB,
-			fecha_vencimiento_facturacion=fecha_actualizada.isoformat(),
-			fecha_habilitacion_facturacion='2026-02-10',
+			estado_facturacion=Cliente.EstadoFacturacion.HABILITADO,
 		))
 		self.assertRedirects(response, f'/clientes/{cliente.pk}/')
 		cliente.refresh_from_db()
-		self.assertEqual(cliente.fecha_habilitacion_facturacion.isoformat(), '2026-02-10')
-		evento.refresh_from_db()
-		self.assertEqual(evento.fecha, fecha_actualizada)
+		self.assertIsNone(cliente.fecha_vencimiento_facturacion)
+		self.assertEqual(cliente.estado_facturacion, Cliente.EstadoFacturacion.HABILITADO)
 
 		response = self.client.post(f'/clientes/{cliente.pk}/editar/', self.datos_cliente(
 			tipo_facturacion='', fecha_vencimiento_facturacion='',

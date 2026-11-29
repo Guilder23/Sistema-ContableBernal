@@ -43,6 +43,11 @@ const updateCreateClientForm = (form) => {
     form.querySelector('[name="forma_juridica_detalle"]').required = juridica && forma === 'otra';
     form.querySelector('[name="actividad_detalle"]').required = otraActividad;
     form.querySelector('[name="fecha_cambio_contador"]').required = cambioContador;
+    const tipoFacturacion = form.querySelector('[name="tipo_facturacion"]').value;
+    const esManual = tipoFacturacion === 'manual';
+    const esEnLinea = ['portal_web', 'computarizado_en_linea', 'electronica_en_linea'].includes(tipoFacturacion);
+    setCreateSection(form, '[data-client-billing-date-section]', esManual);
+    setCreateSection(form, '[data-client-billing-status-section]', esEnLinea);
 };
 
 const toggleCreateRepresentativeLegalSection = (form) => {
@@ -51,7 +56,7 @@ const toggleCreateRepresentativeLegalSection = (form) => {
     if (!checkbox || !section) return;
     const enabled = checkbox.checked;
     section.hidden = !enabled;
-    section.querySelectorAll('input, textarea').forEach((field) => {
+    section.querySelectorAll('input, select, textarea').forEach((field) => {
         field.disabled = !enabled;
     });
 };
@@ -67,7 +72,7 @@ clientCreateForm?.querySelector('[data-toggle-representante-legal]')?.addEventLi
 });
 
 clientCreateForm?.addEventListener('change', (event) => {
-    if (event.target.matches('[name="tipo"], [name="actividad"], [name="tiene_seprec"], [name="forma_juridica"], [name="cambio_contador"]')) {
+    if (event.target.matches('[name="tipo"], [name="actividad"], [name="tiene_seprec"], [name="forma_juridica"], [name="cambio_contador"], [name="tipo_facturacion"]')) {
         updateCreateClientForm(clientCreateForm);
     }
 });
@@ -75,4 +80,7 @@ clientCreateForm?.addEventListener('change', (event) => {
 if (clientCreateForm) {
     updateCreateClientForm(clientCreateForm);
     toggleCreateRepresentativeLegalSection(clientCreateForm);
+    clientCreateForm.addEventListener('reset', () => {
+        window.setTimeout(() => updateCreateClientForm(clientCreateForm), 0);
+    });
 }
