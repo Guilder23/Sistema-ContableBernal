@@ -3,6 +3,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.urls import reverse
 
 from apps.clientes.models import Cliente
 from apps.honorarios.models import CobroHonorario, TarifaCliente
@@ -120,6 +121,62 @@ class ObligacionesIntegracionTests(TestCase):
 		)
 		self.assertEqual(cobros.count(), 1)
 		self.assertEqual(cobros.get().monto_total, 325)
+		obligacion = Obligacion.objects.get(cliente=self.cliente, tipo=self.tipo, anio=2026, periodo_numero=8)
+		self.assertEqual(obligacion.cobro_id, cobros.get().pk)
+		self.client.force_login(self.usuario)
+		honorarios = self.client.get(f"{reverse('honorarios:index')}?anio=2026")
+		ingresos = self.client.get(f"{reverse('ingresos:index')}?anio=2026")
+		self.assertContains(honorarios, 'RCV')
+		self.assertContains(ingresos, 'RCV')
+
+	def test_generar_obligaciones_bimensuales_y_semestrales_usa_tarifa_cliente(self):
+		tipo_bimensual = TipoObligacion.objects.create(
+			codigo='bimensual_test',
+			nombre='Bimensual test',
+			periodicidad=TipoObligacion.Periodicidad.BIMENSUAL,
+			regla_vencimiento=TipoObligacion.ReglaVencimiento.MANUAL,
+		)
+		tipo_semestral = TipoObligacion.objects.create(
+			codigo='semestral_test',
+			nombre='Semestral test',
+			periodicidad=TipoObligacion.Periodicidad.SEMESTRAL,
+			regla_vencimiento=TipoObligacion.ReglaVencimiento.MANUAL,
+		)
+		ConfiguracionCliente.objects.create(
+			cliente=self.cliente,
+			tipo=tipo_bimensual,
+			fecha_inicio=date(2026, 1, 1),
+		)
+		ConfiguracionCliente.objects.create(
+			cliente=self.cliente,
+			tipo=tipo_semestral,
+			fecha_inicio=date(2026, 1, 1),
+		)
+		TarifaCliente.objects.create(
+			cliente=self.cliente,
+			monto_bimensual='200.00',
+			monto_semestral='500.00',
+		)
+
+		generar_obligaciones(TipoObligacion.Periodicidad.BIMENSUAL, 2026, 1)
+		generar_obligaciones(TipoObligacion.Periodicidad.SEMESTRAL, 2026, 1)
+
+		cobro_bimensual = CobroHonorario.objects.get(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.BIMENSUAL,
+			anio=2026,
+			periodo_numero=1,
+		)
+		cobro_semestral = CobroHonorario.objects.get(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.SEMESTRAL,
+			anio=2026,
+			periodo_numero=1,
+		)
+		self.assertEqual(cobro_bimensual.monto_total, 200)
+		self.assertEqual(cobro_bimensual.concepto, 'Honorarios contables - Enero-Febrero 2026')
+		self.assertEqual(cobro_semestral.monto_total, 500)
+		self.assertEqual(cobro_semestral.concepto, 'Honorarios contables - Primer semestre 2026')
 
 	def test_configuracion_y_pantalla_se_integran_con_clientes(self):
 		otro_cliente = Cliente.objects.create(
@@ -143,6 +200,12 @@ class ObligacionesIntegracionTests(TestCase):
 		})
 		self.assertEqual(respuesta.status_code, 302)
 		self.assertEqual(respuesta['Location'], f"{reverse('clientes:detalle', args=[self.cliente.pk])}#tab-obligaciones")
+		ficha = self.client.get(reverse('clientes:detalle', args=[self.cliente.pk]))
+		self.assertContains(ficha, 'Obligaciones Mensuales')
+		self.assertContains(ficha, 'Obligaciones Bimensuales')
+		self.assertContains(ficha, 'Obligaciones Trimestrales')
+		self.assertContains(ficha, 'Obligaciones Semestrales')
+		self.assertContains(ficha, 'Obligaciones Anuales')
 		self.assertTrue(ConfiguracionCliente.objects.filter(cliente=self.cliente, tipo=self.tipo, activa=True).exists())
 		self.assertTrue(Obligacion.objects.filter(
 			cliente=self.cliente,

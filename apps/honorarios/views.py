@@ -48,7 +48,7 @@ def index(request):
 
 	cobros = (
 		CobroHonorario.objects.select_related('cliente', 'generado_por')
-		.prefetch_related('pagos', 'detalles')
+		.prefetch_related('pagos', 'detalles', 'obligaciones__tipo')
 		.all()
 	)
 
@@ -124,7 +124,9 @@ def guardar_tarifa(request, cliente_id):
 
 	try:
 		tarifa.monto_mensual = Decimal(request.POST.get('monto_mensual', '0') or '0')
+		tarifa.monto_bimensual = Decimal(request.POST.get('monto_bimensual', '0') or '0')
 		tarifa.monto_trimestral = Decimal(request.POST.get('monto_trimestral', '0') or '0')
+		tarifa.monto_semestral = Decimal(request.POST.get('monto_semestral', '0') or '0')
 		tarifa.monto_anual = Decimal(request.POST.get('monto_anual', '0') or '0')
 		tarifa.extra_bancarizacion = Decimal(request.POST.get('extra_bancarizacion', '0') or '0')
 		tarifa.extra_gestora = Decimal(request.POST.get('extra_gestora', '0') or '0')

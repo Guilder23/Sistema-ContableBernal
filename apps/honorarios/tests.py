@@ -107,7 +107,9 @@ class AmortizacionCobrosTests(TestCase):
 	def test_guarda_tarifa_y_la_muestra_en_la_ficha_del_cliente(self):
 		respuesta = self.client.post(reverse('honorarios:guardar_tarifa', args=[self.cliente.pk]), {
 			'monto_mensual': '750.00',
+			'monto_bimensual': '900.00',
 			'monto_trimestral': '1200.00',
+			'monto_semestral': '1600.00',
 			'monto_anual': '1800.00',
 			'extra_bancarizacion': '25.00',
 			'extra_gestora': '30.00',
@@ -120,8 +122,30 @@ class AmortizacionCobrosTests(TestCase):
 		self.assertRedirects(respuesta, f"{reverse('clientes:detalle', args=[self.cliente.pk])}#tab-honorarios", fetch_redirect_response=False)
 		ficha = self.client.get(reverse('clientes:detalle', args=[self.cliente.pk]))
 		self.assertContains(ficha, 'value="750.00"')
+		self.assertContains(ficha, 'value="900.00"')
+		self.assertContains(ficha, 'value="1600.00"')
 		self.assertContains(ficha, 'value="55.00"')
 		self.assertContains(ficha, 'Acuerdo vigente')
+		tarifa = TarifaCliente.objects.get(cliente=self.cliente)
+		self.assertEqual(tarifa.monto_bimensual, 900)
+		self.assertEqual(tarifa.monto_semestral, 1600)
+
+	def test_ficha_cliente_muestra_total_amortizado_y_saldo_de_cobros(self):
+		self.cobro.refresh_from_db()
+		PagoHonorario.objects.create(
+			cobro=self.cobro,
+			monto='40.00',
+			fecha_pago=date(2026, 10, 8),
+		)
+
+		ficha = self.client.get(reverse('clientes:detalle', args=[self.cliente.pk]))
+
+		self.assertContains(ficha, '<th>Total</th>', html=True)
+		self.assertContains(ficha, '<th>Amortizado</th>', html=True)
+		self.assertContains(ficha, '<th>Saldo</th>', html=True)
+		self.assertContains(ficha, 'Bs 100,00')
+		self.assertContains(ficha, 'Bs 40,00')
+		self.assertContains(ficha, 'Bs 60,00')
 
 	def test_crea_cobro_desde_la_ficha_y_lo_muestra_al_volver(self):
 		url_ficha = reverse('clientes:detalle', args=[self.cliente.pk])

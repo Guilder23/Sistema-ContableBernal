@@ -70,7 +70,12 @@ class Cliente(models.Model):
 	nit = models.CharField(max_length=20, unique=True, null=True, blank=True)
 	ci = models.CharField(max_length=20, blank=True)
 	ci_complemento = models.CharField(max_length=10, blank=True, default='')
-	ci_expedido = models.CharField(max_length=20, blank=True, default='')
+	ci_expedido = models.CharField(
+		max_length=20,
+		choices=DepartamentoExpedicion.choices,
+		blank=True,
+		default='',
+	)
 	fecha_nacimiento = models.DateField(null=True, blank=True)
 	cambio_contador = models.BooleanField(default=False)
 	fecha_cambio_contador = models.CharField(max_length=7, blank=True, default='')

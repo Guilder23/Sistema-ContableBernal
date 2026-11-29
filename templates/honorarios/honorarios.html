@@ -133,7 +133,17 @@
             <strong><a href="{% url 'clientes:detalle' cliente_id=cobro.cliente.pk %}" class="client-link">{{ cobro.cliente.nombre }}</a></strong>
             <small style="display:block; color:#65746b;">NIT: {{ cobro.cliente.nit|default:'—' }}</small>
           </td>
-          <td>{{ cobro.concepto }}{% for detalle in cobro.detalles.all %}<small style="display:block; color:#65746b;">{{ detalle.concepto }} · Bs {{ detalle.monto|floatformat:2 }}</small>{% endfor %}</td>
+          <td>
+            {% if cobro.obligaciones.all %}
+            <strong>{% for obligacion in cobro.obligaciones.all %}{{ obligacion.tipo.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong>
+            <small style="display:block; color:#65746b;">{{ cobro.concepto }}</small>
+            {% else %}
+            {{ cobro.concepto }}
+            {% endif %}
+            {% for detalle in cobro.detalles.all %}
+            {% if not cobro.obligaciones.all or detalle.concepto != 'Honorario contable' %}<small style="display:block; color:#65746b;">{{ detalle.concepto }} · Bs {{ detalle.monto|floatformat:2 }}</small>{% endif %}
+            {% endfor %}
+          </td>
           <td>{{ cobro.get_tipo_ingreso_display }}</td>
           <td>{{ cobro.get_periodo_tipo_display }} {{ cobro.anio }}</td>
           <td><strong>Bs {{ cobro.monto_total }}</strong></td>

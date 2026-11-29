@@ -24,8 +24,12 @@ def index(request):
 	estado_filtro = request.GET.get('estado', '').strip()
 	origen_filtro = request.GET.get('origen', '').strip()
 
-	cobros = CobroHonorario.objects.select_related('cliente').prefetch_related('pagos').filter(anio=anio)
-	pagos = PagoHonorario.objects.select_related('cobro', 'cobro__cliente', 'registrado_por').filter(
+	cobros = CobroHonorario.objects.select_related('cliente').prefetch_related(
+		'pagos', 'obligaciones__tipo',
+	).filter(anio=anio)
+	pagos = PagoHonorario.objects.select_related(
+		'cobro', 'cobro__cliente', 'registrado_por',
+	).prefetch_related('cobro__obligaciones__tipo').filter(
 		fecha_pago__year=anio,
 	)
 	pagos_servicios = PagoServicioTramite.objects.select_related(

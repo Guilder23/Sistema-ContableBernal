@@ -107,7 +107,7 @@
       {% if cliente.tipo != 'juridica' %}
       <div class="info-row"><span class="info-label">Cédula de Identidad (CI)</span><span class="info-value">{{ cliente.ci|default:'No registrada' }}</span></div>
       <div class="info-row"><span class="info-label">Complemento de CI</span><span class="info-value">{{ cliente.ci_complemento|default:'No indicado' }}</span></div>
-      <div class="info-row"><span class="info-label">CI expedido</span><span class="info-value">{{ cliente.ci_expedido|default:'No indicado' }}</span></div>
+      <div class="info-row"><span class="info-label">CI expedido</span><span class="info-value">{{ cliente.get_ci_expedido_display|default:'No indicado' }}</span></div>
       <div class="info-row"><span class="info-label">Fecha de nacimiento</span><span class="info-value">{{ cliente.fecha_nacimiento|date:'d/m/Y'|default:'No indicada' }}</span></div>
       {% endif %}
       <div class="info-row"><span class="info-label">Cambio de contador</span><span class="info-value">{% if cliente.cambio_contador %}Sí{% if cliente.fecha_cambio_contador %} · {{ cliente.fecha_cambio_contador }}{% endif %}{% else %}No{% endif %}</span></div>
@@ -190,9 +190,39 @@
       </div>
 
       <div class="obligaciones-config-group">
+        <h3>Obligaciones Bimensuales</h3>
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px;">
+          {% for tipo in tipos_bimensuales %}
+          <label class="obligacion-checkbox-card">
+            <input type="checkbox" name="tipos" value="{{ tipo.pk }}" {% if tipo.pk in config_tipos_ids %}checked{% endif %}>
+            <div class="obligacion-checkbox-card-info">
+              <strong>{{ tipo.nombre }}</strong>
+              <small>{{ tipo.get_regla_vencimiento_display }}</small>
+            </div>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="obligaciones-config-group">
         <h3>Obligaciones Trimestrales (RC-IVA 610, etc.)</h3>
         <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px;">
           {% for tipo in tipos_trimestrales %}
+          <label class="obligacion-checkbox-card">
+            <input type="checkbox" name="tipos" value="{{ tipo.pk }}" {% if tipo.pk in config_tipos_ids %}checked{% endif %}>
+            <div class="obligacion-checkbox-card-info">
+              <strong>{{ tipo.nombre }}</strong>
+              <small>{{ tipo.get_regla_vencimiento_display }}</small>
+            </div>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="obligaciones-config-group">
+        <h3>Obligaciones Semestrales</h3>
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px;">
+          {% for tipo in tipos_semestrales %}
           <label class="obligacion-checkbox-card">
             <input type="checkbox" name="tipos" value="{{ tipo.pk }}" {% if tipo.pk in config_tipos_ids %}checked{% endif %}>
             <div class="obligacion-checkbox-card-info">
@@ -429,8 +459,16 @@
             <input type="number" step="0.01" name="monto_mensual" id="tarifa-monto-mensual" value="{{ tarifa.monto_mensual|unlocalize }}" placeholder="0.00">
           </div>
           <div class="tarifa-input-box">
+            <span>Bimensual (Bs)</span>
+            <input type="number" step="0.01" name="monto_bimensual" value="{{ tarifa.monto_bimensual|unlocalize }}" placeholder="0.00">
+          </div>
+          <div class="tarifa-input-box">
             <span>Trimestral (Bs)</span>
             <input type="number" step="0.01" name="monto_trimestral" value="{{ tarifa.monto_trimestral|unlocalize }}" placeholder="0.00">
+          </div>
+          <div class="tarifa-input-box">
+            <span>Semestral (Bs)</span>
+            <input type="number" step="0.01" name="monto_semestral" value="{{ tarifa.monto_semestral|unlocalize }}" placeholder="0.00">
           </div>
           <div class="tarifa-input-box">
             <span>Anual / Cierre (Bs)</span>
@@ -473,7 +511,7 @@
         <div class="tarifa-total-card">
           <div>
             <strong style="color:#1d4838; font-size:15px; display:block;">Total sugerido mensual:</strong>
-            <small style="color:#4d7061;">Monto que se facturará automáticamente cada mes.</small>
+            <small style="color:#4d7061;">Base para generar honorarios mensuales; cada otra periodicidad usa su tarifa propia.</small>
           </div>
           <strong id="tarifa-total-sugerido" style="font-size:20px; color:#173d32;">Bs {{ tarifa.total_mensual_sugerido }}</strong>
         </div>
@@ -513,6 +551,7 @@
           <tr>
             <th>Concepto</th>
             <th>Total</th>
+            <th>Amortizado</th>
             <th>Saldo</th>
             <th>Estado</th>
           </tr>
@@ -524,10 +563,11 @@
               <strong>{{ cobro.concepto }}</strong>
               <small style="display:block; color:#65746b;">{{ cobro.get_periodo_tipo_display }} {{ cobro.anio }}</small>
             </td>
-            <td>Bs {{ cobro.monto_total }}</td>
+            <td>Bs {{ cobro.monto_total|floatformat:2 }}</td>
+            <td>Bs {{ cobro.monto_pagado|floatformat:2 }}</td>
             <td>
               {% if cobro.saldo_pendiente > 0 %}
-              <strong style="color:#b91c1c;">Bs {{ cobro.saldo_pendiente }}</strong>
+              <strong style="color:#b91c1c;">Bs {{ cobro.saldo_pendiente|floatformat:2 }}</strong>
               {% else %}
               <span style="color:#15803d;">Bs 0.00</span>
               {% endif %}

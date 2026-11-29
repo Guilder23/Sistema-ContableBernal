@@ -11,7 +11,9 @@ class TarifaCliente(models.Model):
 		related_name='tarifa',
 	)
 	monto_mensual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+	monto_bimensual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 	monto_trimestral = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+	monto_semestral = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 	monto_anual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 
 	# Extras recurrentes automáticos en Bs.
@@ -57,7 +59,9 @@ class CobroHonorario(models.Model):
 
 	class Periodicidad(models.TextChoices):
 		MENSUAL = 'mensual', 'Mensual'
+		BIMENSUAL = 'bimensual', 'Bimensual'
 		TRIMESTRAL = 'trimestral', 'Trimestral'
+		SEMESTRAL = 'semestral', 'Semestral'
 		ANUAL = 'anual', 'Anual'
 		EXTRA = 'extra', 'Servicio Extraordinario'
 
@@ -77,7 +81,10 @@ class CobroHonorario(models.Model):
 		default=TipoIngreso.RECURRENTE,
 	)
 	anio = models.PositiveSmallIntegerField()
-	periodo_numero = models.PositiveSmallIntegerField(default=0, help_text='Mes (1-12) o Trimestre (1-4)')
+	periodo_numero = models.PositiveSmallIntegerField(
+		default=0,
+		help_text='Mes (1-12), bimestre (1-6), trimestre (1-4), semestre (1-2) o 0 para año',
+	)
 
 	concepto = models.CharField(max_length=200)
 	monto_base = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))

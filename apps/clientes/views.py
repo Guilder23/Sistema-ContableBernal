@@ -194,6 +194,12 @@ def _validar_formulario(request, cliente=None):
 	):
 		if len(datos[campo]) > limite:
 			errores[campo] = f'Este campo no puede superar {limite} caracteres.'
+	if (
+		datos['tipo'] != Cliente.Tipo.JURIDICA
+		and datos['ci_expedido']
+		and datos['ci_expedido'] not in {valor for valor, _ in Cliente.DepartamentoExpedicion.choices}
+	):
+		errores['ci_expedido'] = 'Selecciona un departamento válido.'
 	if datos['tiene_representante_legal']:
 		if not datos['representante_legal_nombre']:
 			errores['representante_legal_nombre'] = 'El nombre del representante legal es obligatorio.'
@@ -482,7 +488,9 @@ def detalle(request, cliente_id):
 	# Todos los tipos de obligaciones disponibles agrupados
 	tipos_disponibles = TipoObligacion.objects.filter(activa=True).order_by('periodicidad', 'nombre')
 	tipos_mensuales = [t for t in tipos_disponibles if t.periodicidad == TipoObligacion.Periodicidad.MENSUAL]
+	tipos_bimensuales = [t for t in tipos_disponibles if t.periodicidad == TipoObligacion.Periodicidad.BIMENSUAL]
 	tipos_trimestrales = [t for t in tipos_disponibles if t.periodicidad == TipoObligacion.Periodicidad.TRIMESTRAL]
+	tipos_semestrales = [t for t in tipos_disponibles if t.periodicidad == TipoObligacion.Periodicidad.SEMESTRAL]
 	tipos_anuales = [t for t in tipos_disponibles if t.periodicidad == TipoObligacion.Periodicidad.ANUAL]
 
 	# Credenciales
@@ -532,7 +540,9 @@ def detalle(request, cliente_id):
 		'configuraciones': configuraciones,
 		'config_tipos_ids': config_tipos_ids,
 		'tipos_mensuales': tipos_mensuales,
+		'tipos_bimensuales': tipos_bimensuales,
 		'tipos_trimestrales': tipos_trimestrales,
+		'tipos_semestrales': tipos_semestrales,
 		'tipos_anuales': tipos_anuales,
 		'credenciales': credenciales,
 		'puede_ver_cred': puede_ver_cred,

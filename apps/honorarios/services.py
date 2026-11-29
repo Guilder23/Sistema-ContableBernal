@@ -13,6 +13,21 @@ MESES_NOMBRES = (
 	'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
 	'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 )
+PERIODOS_BIMESTRALES = (
+	'Enero-Febrero', 'Marzo-Abril', 'Mayo-Junio',
+	'Julio-Agosto', 'Septiembre-Octubre', 'Noviembre-Diciembre',
+)
+
+
+def _vincular_obligaciones(cobro):
+	from apps.obligaciones.models import Obligacion
+
+	Obligacion.objects.filter(
+		cliente_id=cobro.cliente_id,
+		anio=cobro.anio,
+		periodo_numero=cobro.periodo_numero,
+		tipo__periodicidad=cobro.periodo_tipo,
+	).update(cobro=cobro)
 
 
 def _guardar_detalles_recurrentes(cobro, tarifa, periodo_tipo):
@@ -25,12 +40,20 @@ def _guardar_detalles_recurrentes(cobro, tarifa, periodo_tipo):
 			(DetalleCobroHonorario.TipoServicio.OTRO, 'Bancarización', tarifa.extra_bancarizacion),
 			(DetalleCobroHonorario.TipoServicio.OTRO, 'Otros servicios recurrentes', tarifa.extra_otros),
 		)
+	elif periodo_tipo == CobroHonorario.Periodicidad.BIMENSUAL:
+		monto_base = tarifa.monto_bimensual
+		servicios = ()
+	elif periodo_tipo == CobroHonorario.Periodicidad.TRIMESTRAL:
+		monto_base = tarifa.monto_trimestral
+		servicios = ()
+	elif periodo_tipo == CobroHonorario.Periodicidad.SEMESTRAL:
+		monto_base = tarifa.monto_semestral
+		servicios = ()
 	elif periodo_tipo == CobroHonorario.Periodicidad.ANUAL:
 		monto_base = tarifa.monto_anual
 		servicios = ((DetalleCobroHonorario.TipoServicio.SEPREC, 'SEPREC anual', tarifa.extra_seprec),)
 	else:
-		monto_base = tarifa.monto_trimestral
-		servicios = ()
+		raise ValueError(f'Periodicidad recurrente no válida: {periodo_tipo}')
 	if monto_base > Decimal('0.00'):
 		DetalleCobroHonorario.objects.create(
 			cobro=cobro,
@@ -66,12 +89,26 @@ def generar_cobro_periodo(cliente, periodo_tipo, anio, periodo_numero, usuario=N
 		)
 		periodo = f'{MESES_NOMBRES[periodo_numero - 1]} {anio}'
 		fecha_vencimiento = date(anio, periodo_numero, 28)
+	elif periodo_tipo == CobroHonorario.Periodicidad.BIMENSUAL:
+		if not 1 <= periodo_numero <= 6:
+			return None, False
+		monto_base = tarifa.monto_bimensual
+		monto_extras = Decimal('0.00')
+		periodo = f'{PERIODOS_BIMESTRALES[periodo_numero - 1]} {anio}'
+		fecha_vencimiento = None
 	elif periodo_tipo == CobroHonorario.Periodicidad.TRIMESTRAL:
 		if not 1 <= periodo_numero <= 4:
 			return None, False
 		monto_base = tarifa.monto_trimestral
 		monto_extras = Decimal('0.00')
 		periodo = f'{periodo_numero}.er trimestre {anio}'
+		fecha_vencimiento = None
+	elif periodo_tipo == CobroHonorario.Periodicidad.SEMESTRAL:
+		if not 1 <= periodo_numero <= 2:
+			return None, False
+		monto_base = tarifa.monto_semestral
+		monto_extras = Decimal('0.00')
+		periodo = f'{"Primer" if periodo_numero == 1 else "Segundo"} semestre {anio}'
 		fecha_vencimiento = None
 	elif periodo_tipo == CobroHonorario.Periodicidad.ANUAL:
 		monto_base = tarifa.monto_anual
@@ -99,6 +136,7 @@ def generar_cobro_periodo(cliente, periodo_tipo, anio, periodo_numero, usuario=N
 			'generado_por': usuario if getattr(usuario, 'is_authenticated', False) else None,
 		},
 	)
+	_vincular_obligaciones(cobro)
 	if creado:
 		cobro.tipo_ingreso = CobroHonorario.TipoIngreso.RECURRENTE
 		cobro.save(update_fields=('tipo_ingreso', 'actualizado_en'))
@@ -162,6 +200,7 @@ def generar_honorarios_mensuales(anio, mes, usuario=None, cliente_id=None, inclu
 			}
 		)
 
+		_vincular_obligaciones(cobro)
 
 		if creado:
 			cobro.tipo_ingreso = CobroHonorario.TipoIngreso.RECURRENTE

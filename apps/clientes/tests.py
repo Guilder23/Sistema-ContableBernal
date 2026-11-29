@@ -58,6 +58,8 @@ class GestionClientesTests(TestCase):
 		self.assertContains(response, 'Nombre completo del representante legal')
 		self.assertContains(response, 'Potosí')
 		self.assertContains(response, 'Santa Cruz')
+		self.assertContains(response, '<select name="ci_expedido"')
+		self.assertContains(response, 'value="la_paz"')
 		self.assertNotContains(response, 'Fecha de habilitación')
 		self.assertNotContains(response, 'Correo')
 		html = response.content.decode()
@@ -103,6 +105,16 @@ class GestionClientesTests(TestCase):
 		self.assertContains(response, 'La fecha de inicio de actividad es obligatoria.')
 		self.assertFalse(Cliente.objects.filter(nit='123456789').exists())
 
+	def test_ci_expedido_requiere_un_departamento_del_selector(self):
+		response = self.client.post('/clientes/crear/', self.datos_cliente(
+			tipo=Cliente.Tipo.PERSONA_NATURAL,
+			actividad=Cliente.Actividad.PROFESIONAL,
+			ci_expedido='LP',
+		))
+		self.assertEqual(response.status_code, 200)
+		self.assertContains(response, 'Selecciona un departamento válido.')
+		self.assertFalse(Cliente.objects.filter(nit='123456789').exists())
+
 	def test_ficha_integral_muestra_datos_registrados(self):
 		cliente = Cliente.objects.create(
 			nombre='Ana Flores',
@@ -111,7 +123,7 @@ class GestionClientesTests(TestCase):
 			nit='987654321',
 			ci='1234567',
 			ci_complemento='A',
-			ci_expedido='LP',
+			ci_expedido=Cliente.DepartamentoExpedicion.LA_PAZ,
 			fecha_nacimiento=date(1990, 2, 15),
 			telefono='70123456',
 			whatsapp='76543210',
@@ -133,6 +145,7 @@ class GestionClientesTests(TestCase):
 		self.assertContains(response, 'Cédula de Identidad (CI)')
 		self.assertContains(response, '1234567')
 		self.assertContains(response, 'Complemento de CI')
+		self.assertContains(response, '<span class="info-label">CI expedido</span><span class="info-value">La Paz</span>')
 		self.assertContains(response, 'Fecha de suspensión')
 		self.assertContains(response, 'Incumplimiento documental')
 		self.assertContains(response, 'Fecha de vencimiento')
@@ -162,7 +175,7 @@ class GestionClientesTests(TestCase):
 			),
 			'fecha_nacimiento': '1990-02-15',
 			'ci_complemento': 'A',
-			'ci_expedido': 'LP',
+			'ci_expedido': Cliente.DepartamentoExpedicion.LA_PAZ,
 			'cambio_contador': 'on',
 			'fecha_cambio_contador': '2025-02',
 			'tiene_representante_legal': 'on',
@@ -177,7 +190,7 @@ class GestionClientesTests(TestCase):
 		self.assertRedirects(response, f'/clientes/{cliente.pk}/')
 		self.assertEqual(cliente.fecha_nacimiento.isoformat(), '1990-02-15')
 		self.assertEqual(cliente.ci_complemento, 'A')
-		self.assertEqual(cliente.ci_expedido, 'LP')
+		self.assertEqual(cliente.ci_expedido, Cliente.DepartamentoExpedicion.LA_PAZ)
 		self.assertTrue(cliente.cambio_contador)
 		self.assertTrue(cliente.tiene_representante_legal)
 		self.assertEqual(cliente.representante_legal_nombre, 'Ana Maria Flores')
@@ -222,7 +235,9 @@ class GestionClientesTests(TestCase):
 
 	def test_persona_juridica_no_guarda_datos_de_identidad_personal(self):
 		response = self.client.post('/clientes/crear/', self.datos_cliente(
-			ci='1234567', ci_complemento='A', ci_expedido='LP', fecha_nacimiento='1990-02-15',
+			ci='1234567', ci_complemento='A',
+			ci_expedido=Cliente.DepartamentoExpedicion.LA_PAZ,
+			fecha_nacimiento='1990-02-15',
 		))
 		cliente = Cliente.objects.get(nit='123456789')
 		self.assertRedirects(response, f'/clientes/{cliente.pk}/')

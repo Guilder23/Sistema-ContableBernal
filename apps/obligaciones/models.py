@@ -93,6 +93,13 @@ class Obligacion(models.Model):
 
 	cliente = models.ForeignKey('clientes.Cliente', on_delete=models.CASCADE, related_name='obligaciones')
 	tipo = models.ForeignKey(TipoObligacion, on_delete=models.PROTECT, related_name='obligaciones')
+	cobro = models.ForeignKey(
+		'honorarios.CobroHonorario',
+		null=True,
+		blank=True,
+		on_delete=models.SET_NULL,
+		related_name='obligaciones',
+	)
 	anio = models.PositiveSmallIntegerField()
 	periodo_numero = models.PositiveSmallIntegerField(default=0)
 	periodo_inicio = models.DateField()

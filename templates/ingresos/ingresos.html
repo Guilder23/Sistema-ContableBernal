@@ -36,7 +36,7 @@
     <tbody>{% for cobro in cobros %}
       <tr>
         <td><strong>{{ cobro.cliente.nombre }}</strong>{% if cobro.cliente.razon_social %}<small class="income-subline">{{ cobro.cliente.razon_social }}</small>{% endif %}</td>
-        <td>{{ cobro.concepto }}<small class="income-subline">{{ cobro.get_periodo_tipo_display }} · {{ cobro.anio }}{% if cobro.periodo_numero %} / {{ cobro.periodo_numero }}{% endif %}</small></td>
+        <td>{% if cobro.obligaciones.all %}<strong>{% for obligacion in cobro.obligaciones.all %}{{ obligacion.tipo.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong><small class="income-subline">{{ cobro.concepto }}</small>{% else %}{{ cobro.concepto }}{% endif %}<small class="income-subline">{{ cobro.get_periodo_tipo_display }} · {{ cobro.anio }}{% if cobro.periodo_numero %} / {{ cobro.periodo_numero }}{% endif %}</small></td>
         <td>Bs {{ cobro.monto_total|floatformat:2 }}</td>
         <td>Bs {{ cobro.monto_pagado|floatformat:2 }}</td>
         <td><strong>Bs {{ cobro.saldo_pendiente|floatformat:2 }}</strong></td>
@@ -53,7 +53,7 @@
   <div class="clients-table-scroll"><table class="clients-table income-table">
     <thead><tr><th>Fecha</th><th>Cliente / concepto</th><th>Recibo</th><th>Forma de pago</th><th>Registrado por</th><th>Monto recibido</th></tr></thead>
     <tbody>{% for pago in pagos %}
-      <tr><td>{{ pago.fecha_pago|date:'d/m/Y' }}</td><td><strong>{{ pago.cobro.cliente.nombre }}</strong><small class="income-subline">{{ pago.cobro.concepto }}</small></td><td>{{ pago.numero_recibo|default:'—' }}</td><td>{{ pago.get_metodo_pago_display }}</td><td>{% if pago.registrado_por %}{{ pago.registrado_por.get_full_name|default:pago.registrado_por.username }}{% else %}—{% endif %}</td><td><strong>Bs {{ pago.monto|floatformat:2 }}</strong></td></tr>
+      <tr><td>{{ pago.fecha_pago|date:'d/m/Y' }}</td><td><strong>{{ pago.cobro.cliente.nombre }}</strong>{% if pago.cobro.obligaciones.all %}<small class="income-subline">{% for obligacion in pago.cobro.obligaciones.all %}{{ obligacion.tipo.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>{% endif %}<small class="income-subline">{{ pago.cobro.concepto }}</small></td><td>{{ pago.numero_recibo|default:'—' }}</td><td>{{ pago.get_metodo_pago_display }}</td><td>{% if pago.registrado_por %}{{ pago.registrado_por.get_full_name|default:pago.registrado_por.username }}{% else %}—{% endif %}</td><td><strong>Bs {{ pago.monto|floatformat:2 }}</strong></td></tr>
     {% empty %}<tr><td colspan="6" class="clients-empty">No hay pagos recibidos para el año seleccionado.</td></tr>{% endfor %}</tbody>
   </table></div>
   {% if pagos_page.paginator.num_pages > 1 %}<nav class="pagination income-pagination" aria-label="Paginación de ingresos"><span>Página {{ pagos_page.number }} de {{ pagos_page.paginator.num_pages }}</span><div>{% if pagos_page.has_previous %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_pagos={{ pagos_page.previous_page_number }}" aria-label="Página anterior">‹</a>{% endif %}{% if pagos_page.has_next %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_pagos={{ pagos_page.next_page_number }}" aria-label="Página siguiente">›</a>{% endif %}</div></nav>{% endif %}
