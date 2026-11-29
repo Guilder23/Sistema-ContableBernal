@@ -235,7 +235,9 @@ def _validar_formulario(request, cliente=None):
 			errores['fecha_suspension'] = 'Ingresa una fecha de suspensión válida.'
 		if not datos['motivo_suspension']:
 			errores['motivo_suspension'] = 'Indica el motivo de la suspensión.'
-	if datos['fecha_inicio'] and parse_date(datos['fecha_inicio']) is None:
+	if not datos['fecha_inicio']:
+		errores['fecha_inicio'] = 'La fecha de inicio de actividad es obligatoria.'
+	elif parse_date(datos['fecha_inicio']) is None:
 		errores['fecha_inicio'] = 'Ingresa una fecha válida.'
 	if datos['cambio_contador']:
 		try:

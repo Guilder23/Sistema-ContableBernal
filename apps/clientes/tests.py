@@ -97,6 +97,12 @@ class GestionClientesTests(TestCase):
 		self.assertEqual(cliente.fecha_suspension.isoformat(), '2026-11-29')
 		self.assertEqual(cliente.motivo_suspension, 'Incumplimiento de requisitos')
 
+	def test_fecha_inicio_actividad_es_obligatoria(self):
+		response = self.client.post('/clientes/crear/', self.datos_cliente(fecha_inicio=''))
+		self.assertEqual(response.status_code, 200)
+		self.assertContains(response, 'La fecha de inicio de actividad es obligatoria.')
+		self.assertFalse(Cliente.objects.filter(nit='123456789').exists())
+
 	def test_ficha_integral_muestra_datos_registrados(self):
 		cliente = Cliente.objects.create(
 			nombre='Ana Flores',
