@@ -128,7 +128,7 @@
       </thead>
       <tbody>
         {% for cobro in cobros %}
-        <tr>
+        <tr{% if cobro.tipo_ingreso == 'extraordinario' %} class="cobro-row--extraordinario"{% endif %}>
           <td>
             <strong><a href="{% url 'clientes:detalle' cliente_id=cobro.cliente.pk %}" class="client-link">{{ cobro.cliente.nombre }}</a></strong>
             <small style="display:block; color:#65746b;">NIT: {{ cobro.cliente.nit|default:'—' }}</small>

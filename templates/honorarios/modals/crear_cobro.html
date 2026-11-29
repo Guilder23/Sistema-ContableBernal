@@ -28,12 +28,10 @@
 			{% endif %}
 
 			<div class="client-form__row">
-				<label class="client-field">
-					<span>Clasificación del ingreso <b>*</b></span>
-					<select name="tipo_ingreso" required>
-						{% for value, label in tipos_ingreso %}<option value="{{ value }}" {% if value == 'extraordinario' %}selected{% endif %}>{{ label }}</option>{% endfor %}
-					</select>
-				</label>
+				<div class="client-field">
+					<span>Clasificación del ingreso</span>
+					<strong>Extraordinario</strong>
+				</div>
 				<label class="client-field">
 					<span>Servicio <b>*</b></span>
 					<select name="tipo_servicio" required>
@@ -43,15 +41,6 @@
 			</div>
 
 			<div class="client-form__row">
-				<label class="client-field">
-					<span>Tipo de cobro <b>*</b></span>
-					<select name="periodo_tipo" required>
-						<option value="extra">Servicio Extraordinario / Trámite</option>
-						<option value="mensual">Honorario Mensual</option>
-						<option value="trimestral">Honorario Trimestral</option>
-						<option value="anual">Honorario Anual (Cierre)</option>
-					</select>
-				</label>
 				<label class="client-field">
 					<span>Fecha límite de cobro</span>
 					<input type="date" name="fecha_vencimiento" value="{{ hoy|date:'Y-m-d' }}">

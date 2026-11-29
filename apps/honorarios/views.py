@@ -18,7 +18,13 @@ from apps.clientes.permissions import puede_gestionar_clientes, solo_gestores_cl
 from apps.historial.models import EntradaHistorial
 from apps.historial.services import registrar_historial
 
-from .models import CobroHonorario, DetalleCobroHonorario, PagoHonorario, TarifaCliente
+from .models import (
+	CobroHonorario,
+	DetalleCobroHonorario,
+	PagoHonorario,
+	SERVICIOS_RECURRENTES,
+	TarifaCliente,
+)
 from .services import MESES_NOMBRES, generar_honorarios_mensuales, generar_seprec_anual
 
 
@@ -107,7 +113,10 @@ def index(request):
 		'anio_filtro': anio_filtro,
 		'estados': CobroHonorario.Estado.choices,
 		'tipos_ingreso': CobroHonorario.TipoIngreso.choices,
-		'servicios_cobro': DetalleCobroHonorario.TipoServicio.choices,
+		'servicios_cobro': tuple(
+			choice for choice in DetalleCobroHonorario.TipoServicio.choices
+			if choice[0] not in SERVICIOS_RECURRENTES
+		),
 		'clientes': clientes_activos,
 		'meses_opciones': meses_opciones,
 		'puede_gestionar': puede_gestionar,
@@ -259,39 +268,25 @@ def crear_cobro_manual(request):
 		concepto = request.POST.get('concepto', '').strip()
 		monto_total = Decimal(request.POST.get('monto_total', '0') or '0')
 		fecha_vencimiento = parse_date(request.POST.get('fecha_vencimiento', ''))
-		periodo_tipo = request.POST.get('periodo_tipo', CobroHonorario.Periodicidad.EXTRA)
-		tipo_ingreso = request.POST.get('tipo_ingreso', CobroHonorario.TipoIngreso.EXTRAORDINARIO)
 		tipo_servicio = request.POST.get('tipo_servicio', DetalleCobroHonorario.TipoServicio.TRAMITE)
 		observaciones = request.POST.get('observaciones', '').strip()
 
-		if (
-			not concepto
-			or not monto_total.is_finite()
-			or monto_total <= Decimal('0.00')
-			or tipo_ingreso not in {value for value, _ in CobroHonorario.TipoIngreso.choices}
-			or periodo_tipo not in {value for value, _ in CobroHonorario.Periodicidad.choices}
-			or tipo_servicio not in {value for value, _ in DetalleCobroHonorario.TipoServicio.choices}
-		):
+		if not concepto or not monto_total.is_finite() or monto_total <= Decimal('0.00'):
 			messages.error(request, 'El concepto y un monto válido son obligatorios.')
 			return _volver(request, cliente_id=cliente.pk)
-		servicios_recurrentes = {
-			DetalleCobroHonorario.TipoServicio.HONORARIO,
-			DetalleCobroHonorario.TipoServicio.SEPREC,
-			DetalleCobroHonorario.TipoServicio.MINISTERIO,
-			DetalleCobroHonorario.TipoServicio.CAJA,
-			DetalleCobroHonorario.TipoServicio.GESTORA,
-		}
-		servicio_es_recurrente = tipo_servicio in servicios_recurrentes
-		if servicio_es_recurrente != (tipo_ingreso == CobroHonorario.TipoIngreso.RECURRENTE):
-			messages.error(request, 'La clasificación del ingreso no coincide con el tipo de servicio seleccionado.')
+		if tipo_servicio not in {value for value, _ in DetalleCobroHonorario.TipoServicio.choices}:
+			messages.error(request, 'Selecciona un tipo de servicio válido.')
+			return _volver(request, cliente_id=cliente.pk)
+		if tipo_servicio in SERVICIOS_RECURRENTES:
+			messages.error(request, 'Los cobros extraordinarios requieren un servicio puntual.')
 			return _volver(request, cliente_id=cliente.pk)
 
 		hoy = timezone.localdate()
 		with transaction.atomic():
 			cobro = CobroHonorario.objects.create(
 				cliente=cliente,
-				periodo_tipo=periodo_tipo,
-				tipo_ingreso=tipo_ingreso,
+				periodo_tipo=CobroHonorario.Periodicidad.EXTRA,
+				tipo_ingreso=CobroHonorario.TipoIngreso.EXTRAORDINARIO,
 				anio=hoy.year,
 				periodo_numero=hoy.month,
 				concepto=concepto,

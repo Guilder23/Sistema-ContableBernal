@@ -109,6 +109,13 @@ class CobroHonorario(models.Model):
 		ordering = ('-anio', '-periodo_numero', 'cliente__nombre')
 		verbose_name = 'cobro de honorario'
 		verbose_name_plural = 'cobros de honorarios'
+		constraints = [
+			models.UniqueConstraint(
+				fields=('cliente', 'periodo_tipo', 'anio', 'periodo_numero'),
+				condition=~models.Q(periodo_tipo='extra'),
+				name='cobro_recurrente_cliente_periodo_unico',
+			),
+		]
 
 	@property
 	def monto_pagado(self):
@@ -205,3 +212,12 @@ class PagoHonorario(models.Model):
 
 	def __str__(self):
 		return f'Pago Bs {self.monto} - {self.cobro.cliente.nombre} ({self.fecha_pago})'
+
+
+SERVICIOS_RECURRENTES = frozenset({
+	DetalleCobroHonorario.TipoServicio.HONORARIO,
+	DetalleCobroHonorario.TipoServicio.SEPREC,
+	DetalleCobroHonorario.TipoServicio.MINISTERIO,
+	DetalleCobroHonorario.TipoServicio.CAJA,
+	DetalleCobroHonorario.TipoServicio.GESTORA,
+})

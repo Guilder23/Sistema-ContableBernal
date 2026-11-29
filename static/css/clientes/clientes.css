@@ -133,6 +133,12 @@
   font-size: 14px;
   white-space: nowrap;
 }
+.clients-table tr.cobro-row--extraordinario td {
+  background: #fff5e9;
+}
+.clients-table tr.cobro-row--extraordinario td:first-child {
+  border-left: 3px solid #e6a84b;
+}
 .client-primary {
   display: flex;
   min-width: 185px;

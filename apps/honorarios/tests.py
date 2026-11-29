@@ -93,8 +93,8 @@ class AmortizacionCobrosTests(TestCase):
 	def test_registra_tramite_como_ingreso_extraordinario(self):
 		respuesta = self.client.post(reverse('honorarios:crear_cobro_manual'), {
 			'cliente_id': self.cliente.pk,
-			'periodo_tipo': CobroHonorario.Periodicidad.EXTRA,
-			'tipo_ingreso': CobroHonorario.TipoIngreso.EXTRAORDINARIO,
+			'tipo_ingreso': CobroHonorario.TipoIngreso.RECURRENTE,
+			'periodo_tipo': CobroHonorario.Periodicidad.MENSUAL,
 			'tipo_servicio': DetalleCobroHonorario.TipoServicio.CERTIFICADO,
 			'concepto': 'Certificado de impuestos',
 			'monto_total': '80.00',
@@ -102,7 +102,33 @@ class AmortizacionCobrosTests(TestCase):
 		self.assertEqual(respuesta.status_code, 302)
 		cobro = CobroHonorario.objects.get(concepto='Certificado de impuestos')
 		self.assertEqual(cobro.tipo_ingreso, CobroHonorario.TipoIngreso.EXTRAORDINARIO)
+		self.assertEqual(cobro.periodo_tipo, CobroHonorario.Periodicidad.EXTRA)
 		self.assertEqual(cobro.detalles.get().tipo_servicio, DetalleCobroHonorario.TipoServicio.CERTIFICADO)
+		honorarios = self.client.get(reverse('honorarios:index'))
+		ingresos = self.client.get(reverse('ingresos:index'))
+		self.assertContains(honorarios, 'class="cobro-row--extraordinario"')
+		self.assertContains(ingresos, 'class="cobro-row--extraordinario"')
+		self.assertNotContains(honorarios, 'name="periodo_tipo"')
+
+	def test_ficha_cliente_separa_cobros_extraordinarios(self):
+		self.cobro.refresh_from_db()
+		extraordinario = CobroHonorario.objects.create(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.EXTRA,
+			tipo_ingreso=CobroHonorario.TipoIngreso.EXTRAORDINARIO,
+			anio=2026,
+			periodo_numero=11,
+			concepto='Certificado extraordinario',
+			monto_total='80.00',
+		)
+
+		ficha = self.client.get(reverse('clientes:detalle', args=[self.cliente.pk]))
+
+		self.assertContains(ficha, 'Cuentas por cobrar de obligaciones y honorarios')
+		self.assertContains(ficha, 'Cobros extraordinarios')
+		self.assertNotContains(ficha, 'name="periodo_tipo"')
+		self.assertEqual(list(ficha.context['cobros_honorarios']), [self.cobro])
+		self.assertEqual(list(ficha.context['cobros_extraordinarios']), [extraordinario])
 
 	def test_guarda_tarifa_y_la_muestra_en_la_ficha_del_cliente(self):
 		respuesta = self.client.post(reverse('honorarios:guardar_tarifa', args=[self.cliente.pk]), {

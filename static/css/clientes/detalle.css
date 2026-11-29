@@ -155,15 +155,48 @@
 /* Tarjetas y Secciones */
 .client-grid-two {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 20px;
+}
+.client-grid-two > * {
+  min-width: 0;
+}
+.client-grid-two--finanzas {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
+  gap: 14px;
+  align-items: start;
+}
+.client-cobros-stack {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.client-cobros-stack > .client-card {
+  margin-bottom: 0;
+}
+.client-cobros-stack .client-card-header > div {
+  min-width: 0;
+}
+.client-card--tarifario {
+  padding: 16px;
+}
+.client-card--tarifario .client-card-header {
+  margin-bottom: 12px;
+}
+.client-cobros-stack .clients-table-scroll {
+  min-width: 0;
 }
 @media (max-width: 900px) {
   .client-grid-two {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .client-grid-two--finanzas {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .client-card {
+  min-width: 0;
   background: white;
   border: 1px solid var(--line);
   border-radius: 8px;

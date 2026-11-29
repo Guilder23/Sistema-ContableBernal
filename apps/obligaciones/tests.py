@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 from django.urls import reverse
@@ -103,6 +104,72 @@ class ObligacionesIntegracionTests(TestCase):
 		self.assertEqual(segunda['creadas'], 0)
 		self.assertEqual(segunda['existentes'], 1)
 		self.assertEqual(Obligacion.objects.count(), 1)
+
+	def test_cobro_extraordinario_no_interfiere_con_cobro_de_obligaciones(self):
+		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
+		TarifaCliente.objects.create(cliente=self.cliente, monto_mensual='100.00')
+		extraordinario = CobroHonorario.objects.create(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.EXTRA,
+			tipo_ingreso=CobroHonorario.TipoIngreso.EXTRAORDINARIO,
+			anio=2026,
+			periodo_numero=8,
+			concepto='Trámite puntual',
+			monto_total='50.00',
+		)
+
+		resultado = generar_obligaciones(TipoObligacion.Periodicidad.MENSUAL, 2026, 8)
+
+		cobro_mensual = CobroHonorario.objects.get(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
+			anio=2026,
+			periodo_numero=8,
+		)
+		obligacion = Obligacion.objects.get(
+			cliente=self.cliente,
+			tipo=self.tipo,
+			anio=2026,
+			periodo_numero=8,
+		)
+		self.assertEqual(resultado['cobros_creados'], 1)
+		self.assertEqual(obligacion.cobro_id, cobro_mensual.pk)
+		self.assertEqual(extraordinario.periodo_tipo, CobroHonorario.Periodicidad.EXTRA)
+
+	def test_cobros_recurrentes_unicos_y_extras_multiples_por_periodo(self):
+		datos_periodo = {
+			'cliente': self.cliente,
+			'anio': 2026,
+			'periodo_numero': 11,
+			'concepto': 'Honorario de noviembre',
+			'monto_total': '100.00',
+		}
+		CobroHonorario.objects.create(
+			**datos_periodo,
+			periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
+		)
+		with self.assertRaises(IntegrityError):
+			with transaction.atomic():
+				CobroHonorario.objects.create(
+					**datos_periodo,
+					periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
+				)
+
+		for concepto in ('Trámite 1', 'Trámite 2'):
+			CobroHonorario.objects.create(
+				**{**datos_periodo, 'concepto': concepto},
+				periodo_tipo=CobroHonorario.Periodicidad.EXTRA,
+				tipo_ingreso=CobroHonorario.TipoIngreso.EXTRAORDINARIO,
+			)
+		self.assertEqual(
+			CobroHonorario.objects.filter(
+				cliente=self.cliente,
+				periodo_tipo=CobroHonorario.Periodicidad.EXTRA,
+				anio=2026,
+				periodo_numero=11,
+			).count(),
+			2,
+		)
 
 	def test_generar_obligaciones_crea_un_cobro_por_cliente_y_periodo(self):
 		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
