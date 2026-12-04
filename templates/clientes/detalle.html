@@ -444,7 +444,7 @@
       <div class="client-card-header">
         <div>
           <h2>Tarifario acordado</h2>
-          <p style="margin:2px 0 0 0; font-size:12.5px; color:#65746b;">Define el honorario base y extras recurrentes en Bs.</p>
+          <p style="margin:2px 0 0 0; font-size:12.5px; color:#65746b;">Define los honorarios base recurrentes en Bs. Los trámites y servicios puntuales se cobran como extras.</p>
         </div>
       </div>
 
@@ -473,30 +473,6 @@
           <div class="tarifa-input-box">
             <span>Anual / Cierre (Bs)</span>
             <input type="number" step="0.01" name="monto_anual" value="{{ tarifa.monto_anual|unlocalize }}" placeholder="0.00">
-          </div>
-        </div>
-
-        <h3 class="tarifa-section-title">Servicios recurrentes mensuales (Bs)</h3>
-        <div class="tarifa-grid-inputs">
-          <div class="tarifa-input-box">
-            <span>Bancarización</span>
-            <input type="number" step="0.01" name="extra_bancarizacion" class="tarifa-extra-input" value="{{ tarifa.extra_bancarizacion|unlocalize }}" placeholder="0.00">
-          </div>
-          <div class="tarifa-input-box">
-            <span>Gestora</span>
-            <input type="number" step="0.01" name="extra_gestora" class="tarifa-extra-input" value="{{ tarifa.extra_gestora|unlocalize }}" placeholder="0.00">
-          </div>
-          <div class="tarifa-input-box">
-            <span>Ministerio</span>
-            <input type="number" step="0.01" name="extra_ministerio" class="tarifa-extra-input" value="{{ tarifa.extra_ministerio|unlocalize }}" placeholder="0.00">
-          </div>
-          <div class="tarifa-input-box">
-            <span>Caja de Salud</span>
-            <input type="number" step="0.01" name="extra_caja" class="tarifa-extra-input" value="{{ tarifa.extra_caja|unlocalize }}" placeholder="0.00">
-          </div>
-          <div class="tarifa-input-box">
-            <span>Otros extras</span>
-            <input type="number" step="0.01" name="extra_otros" class="tarifa-extra-input" value="{{ tarifa.extra_otros|unlocalize }}" placeholder="0.00">
           </div>
         </div>
 

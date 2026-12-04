@@ -64,7 +64,7 @@ class AmortizacionCobrosTests(TestCase):
 		self.assertNotContains(respuesta, 'modal-registrar-pago')
 		self.assertNotContains(respuesta, 'Cobrar</button>')
 
-	def test_genera_honorarios_recurrentes_con_desglose_de_servicios(self):
+	def test_generacion_mensual_no_incluye_servicios_puntuales_del_tarifario(self):
 		TarifaCliente.objects.create(
 			cliente=self.cliente,
 			monto_mensual='500.00',
@@ -75,8 +75,9 @@ class AmortizacionCobrosTests(TestCase):
 		generar_honorarios_mensuales(2026, 11, usuario=self.admin, incluir_cero=False)
 		cobro = CobroHonorario.objects.get(cliente=self.cliente, anio=2026, periodo_numero=11)
 		self.assertEqual(cobro.tipo_ingreso, CobroHonorario.TipoIngreso.RECURRENTE)
-		self.assertEqual(str(cobro.monto_total), '560.00')
-		self.assertEqual(cobro.detalles.count(), 4)
+		self.assertEqual(str(cobro.monto_total), '500.00')
+		self.assertEqual(cobro.monto_extras, 0)
+		self.assertEqual(cobro.detalles.count(), 1)
 		self.assertEqual(sum((detalle.monto for detalle in cobro.detalles.all())), cobro.monto_total)
 
 	def test_genera_seprec_anual_solo_una_vez_y_como_ingreso_recurrente(self):
@@ -109,6 +110,44 @@ class AmortizacionCobrosTests(TestCase):
 		self.assertContains(honorarios, 'class="cobro-row--extraordinario"')
 		self.assertContains(ingresos, 'class="cobro-row--extraordinario"')
 		self.assertNotContains(honorarios, 'name="periodo_tipo"')
+
+	def test_servicios_puntuales_aparecen_y_se_aceptan_en_cobros_extra(self):
+		servicios_puntuales = (
+			(DetalleCobroHonorario.TipoServicio.BANCARIZACION, 'Bancarización'),
+			(DetalleCobroHonorario.TipoServicio.GESTORA, 'Gestora'),
+			(DetalleCobroHonorario.TipoServicio.MINISTERIO, 'Ministerio'),
+			(DetalleCobroHonorario.TipoServicio.CAJA, 'Caja de Salud'),
+			(DetalleCobroHonorario.TipoServicio.OTRO, 'Otros'),
+		)
+		pagina_honorarios = self.client.get(reverse('honorarios:index'))
+		pagina_cliente = self.client.get(reverse('clientes:detalle', args=[self.cliente.pk]))
+		for pagina in (pagina_honorarios, pagina_cliente):
+			for tipo_servicio, etiqueta in servicios_puntuales:
+				self.assertContains(pagina, f'value="{tipo_servicio}"')
+				self.assertContains(pagina, etiqueta)
+		opciones_otros = [
+			(etiqueta, valor)
+			for valor, etiqueta in pagina_honorarios.context['servicios_cobro']
+			if etiqueta.lower().startswith('otro')
+		]
+		self.assertEqual(opciones_otros, [('Otros', DetalleCobroHonorario.TipoServicio.OTRO)])
+		self.assertEqual(
+			pagina_honorarios.context['servicios_cobro'][-1][0],
+			DetalleCobroHonorario.TipoServicio.OTRO,
+		)
+
+		for tipo_servicio, etiqueta in servicios_puntuales:
+			concepto = f'{etiqueta} puntual'
+			respuesta = self.client.post(reverse('honorarios:crear_cobro_manual'), {
+				'cliente_id': self.cliente.pk,
+				'tipo_servicio': tipo_servicio,
+				'concepto': concepto,
+				'monto_total': '25.00',
+			})
+			self.assertEqual(respuesta.status_code, 302)
+			detalle = DetalleCobroHonorario.objects.get(cobro__concepto=concepto)
+			self.assertEqual(detalle.tipo_servicio, tipo_servicio)
+			self.assertEqual(detalle.cobro.tipo_ingreso, CobroHonorario.TipoIngreso.EXTRAORDINARIO)
 
 	def test_ficha_cliente_separa_cobros_extraordinarios(self):
 		self.cobro.refresh_from_db()
@@ -152,9 +191,12 @@ class AmortizacionCobrosTests(TestCase):
 		self.assertContains(ficha, 'value="1600.00"')
 		self.assertContains(ficha, 'value="55.00"')
 		self.assertContains(ficha, 'Acuerdo vigente')
+		for campo in ('extra_bancarizacion', 'extra_gestora', 'extra_ministerio', 'extra_caja', 'extra_otros'):
+			self.assertNotContains(ficha, f'name="{campo}"')
 		tarifa = TarifaCliente.objects.get(cliente=self.cliente)
 		self.assertEqual(tarifa.monto_bimensual, 900)
 		self.assertEqual(tarifa.monto_semestral, 1600)
+		self.assertEqual(tarifa.extra_bancarizacion, 0)
 
 	def test_ficha_cliente_muestra_total_amortizado_y_saldo_de_cobros(self):
 		self.cobro.refresh_from_db()

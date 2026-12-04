@@ -187,7 +187,7 @@ class ObligacionesIntegracionTests(TestCase):
 			periodo_numero=8,
 		)
 		self.assertEqual(cobros.count(), 1)
-		self.assertEqual(cobros.get().monto_total, 325)
+		self.assertEqual(cobros.get().monto_total, 300)
 		obligacion = Obligacion.objects.get(cliente=self.cliente, tipo=self.tipo, anio=2026, periodo_numero=8)
 		self.assertEqual(obligacion.cobro_id, cobros.get().pk)
 		self.client.force_login(self.usuario)

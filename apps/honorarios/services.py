@@ -33,13 +33,7 @@ def _vincular_obligaciones(cobro):
 def _guardar_detalles_recurrentes(cobro, tarifa, periodo_tipo):
 	if periodo_tipo == CobroHonorario.Periodicidad.MENSUAL:
 		monto_base = tarifa.monto_mensual
-		servicios = (
-			(DetalleCobroHonorario.TipoServicio.GESTORA, 'Gestora', tarifa.extra_gestora),
-			(DetalleCobroHonorario.TipoServicio.MINISTERIO, 'Ministerio', tarifa.extra_ministerio),
-			(DetalleCobroHonorario.TipoServicio.CAJA, 'Caja', tarifa.extra_caja),
-			(DetalleCobroHonorario.TipoServicio.OTRO, 'Bancarización', tarifa.extra_bancarizacion),
-			(DetalleCobroHonorario.TipoServicio.OTRO, 'Otros servicios recurrentes', tarifa.extra_otros),
-		)
+		servicios = ()
 	elif periodo_tipo == CobroHonorario.Periodicidad.BIMENSUAL:
 		monto_base = tarifa.monto_bimensual
 		servicios = ()
@@ -80,13 +74,7 @@ def generar_cobro_periodo(cliente, periodo_tipo, anio, periodo_numero, usuario=N
 		if not 1 <= periodo_numero <= 12:
 			return None, False
 		monto_base = tarifa.monto_mensual
-		monto_extras = (
-			tarifa.extra_bancarizacion
-			+ tarifa.extra_gestora
-			+ tarifa.extra_ministerio
-			+ tarifa.extra_caja
-			+ tarifa.extra_otros
-		)
+		monto_extras = Decimal('0.00')
 		periodo = f'{MESES_NOMBRES[periodo_numero - 1]} {anio}'
 		fecha_vencimiento = date(anio, periodo_numero, 28)
 	elif periodo_tipo == CobroHonorario.Periodicidad.BIMENSUAL:
@@ -187,13 +175,7 @@ def generar_honorarios_mensuales(anio, mes, usuario=None, cliente_id=None, inclu
 			defaults={
 				'concepto': concepto_base,
 				'monto_base': tarifa.monto_mensual if tarifa.monto_mensual > 0 else total,
-				'monto_extras': (
-					tarifa.extra_bancarizacion
-					+ tarifa.extra_gestora
-					+ tarifa.extra_ministerio
-					+ tarifa.extra_caja
-					+ tarifa.extra_otros
-				),
+				'monto_extras': Decimal('0.00'),
 				'monto_total': total,
 				'fecha_vencimiento': fecha_vencimiento,
 				'generado_por': usuario if getattr(usuario, 'is_authenticated', False) else None,

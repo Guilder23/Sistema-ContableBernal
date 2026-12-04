@@ -16,7 +16,7 @@ class TarifaCliente(models.Model):
 	monto_semestral = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 	monto_anual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 
-	# Extras recurrentes automáticos en Bs.
+	# Legacy values retained for existing tariff records; new extras are charged individually.
 	extra_bancarizacion = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 	extra_gestora = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 	extra_ministerio = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
@@ -33,14 +33,7 @@ class TarifaCliente(models.Model):
 
 	@property
 	def total_mensual_sugerido(self):
-		return (
-			self.monto_mensual
-			+ self.extra_bancarizacion
-			+ self.extra_gestora
-			+ self.extra_ministerio
-			+ self.extra_caja
-			+ self.extra_otros
-		)
+		return self.monto_mensual
 
 	def __str__(self):
 		return f'Tarifa de {self.cliente.nombre} (Bs {self.monto_mensual})'
@@ -145,13 +138,14 @@ class DetalleCobroHonorario(models.Model):
 	class TipoServicio(models.TextChoices):
 		HONORARIO = 'honorario', 'Honorario contable'
 		SEPREC = 'seprec', 'SEPREC'
-		MINISTERIO = 'ministerio', 'Ministerio'
-		CAJA = 'caja', 'Caja'
-		GESTORA = 'gestora', 'Gestora'
 		LICENCIA = 'licencia', 'Licencia'
 		TRAMITE = 'tramite', 'Trámite'
 		CERTIFICADO = 'certificado', 'Certificado'
-		OTRO = 'otro', 'Otro'
+		BANCARIZACION = 'bancarizacion', 'Bancarización'
+		GESTORA = 'gestora', 'Gestora'
+		MINISTERIO = 'ministerio', 'Ministerio'
+		CAJA = 'caja', 'Caja de Salud'
+		OTRO = 'otro', 'Otros'
 
 	cobro = models.ForeignKey(CobroHonorario, on_delete=models.CASCADE, related_name='detalles')
 	tipo_servicio = models.CharField(max_length=16, choices=TipoServicio.choices)
@@ -217,7 +211,4 @@ class PagoHonorario(models.Model):
 SERVICIOS_RECURRENTES = frozenset({
 	DetalleCobroHonorario.TipoServicio.HONORARIO,
 	DetalleCobroHonorario.TipoServicio.SEPREC,
-	DetalleCobroHonorario.TipoServicio.MINISTERIO,
-	DetalleCobroHonorario.TipoServicio.CAJA,
-	DetalleCobroHonorario.TipoServicio.GESTORA,
 })
