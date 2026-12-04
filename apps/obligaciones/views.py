@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.db.models.deletion import ProtectedError
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
@@ -94,7 +94,16 @@ def index(request):
     else:
         numero = ''
 
-    obligaciones = Obligacion.objects.select_related('cliente', 'tipo', 'completada_por').all()
+    obligaciones = Obligacion.objects.select_related('cliente', 'tipo', 'completada_por').annotate(
+        nit_ultimo_digito=Case(
+            *(
+                When(cliente__nit__regex=rf'{digito}[^0-9]*$', then=Value(digito))
+                for digito in range(10)
+            ),
+            default=Value(10),
+            output_field=IntegerField(),
+        )
+    )
     busqueda = request.GET.get('q', '').strip()
     if busqueda:
         obligaciones = obligaciones.filter(
@@ -114,6 +123,12 @@ def index(request):
     if estado_filtro in estados_validos:
         obligaciones = obligaciones.filter(estado=estado_filtro)
 
+    obligaciones = obligaciones.order_by(
+        'nit_ultimo_digito',
+        'fecha_vencimiento',
+        'cliente__nombre',
+        'tipo__nombre',
+    )
     query_params = request.GET.copy()
     query_params.pop('pagina', None)
     pagina = Paginator(obligaciones, 40).get_page(request.GET.get('pagina'))

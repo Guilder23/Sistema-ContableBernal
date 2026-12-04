@@ -358,6 +358,44 @@ class ObligacionesIntegracionTests(TestCase):
 		self.assertNotContains(respuesta, '>Filtrar<')
 		self.assertNotContains(respuesta, 'CONFIGURACIÓN POR CLIENTE')
 
+	def test_listado_ordena_por_ultimo_digito_numerico_del_nit(self):
+		obligaciones_por_digito = {}
+		for digito in reversed(range(10)):
+			cliente = Cliente.objects.create(
+				nombre=f'Cliente {digito}',
+				nit=f'NIT-{digito}-',
+				actividad=Cliente.Actividad.COMERCIAL,
+			)
+			obligaciones_por_digito[digito] = Obligacion.objects.create(
+				cliente=cliente,
+				tipo=self.tipo,
+				anio=2026,
+				periodo_numero=1,
+				periodo_inicio=date(2026, 1, 1),
+				periodo_fin=date(2026, 1, 31),
+			)
+		cliente_sin_nit = Cliente.objects.create(
+			nombre='Cliente sin NIT',
+			nit='',
+			actividad=Cliente.Actividad.COMERCIAL,
+		)
+		obligacion_sin_nit = Obligacion.objects.create(
+			cliente=cliente_sin_nit,
+			tipo=self.tipo,
+			anio=2026,
+			periodo_numero=1,
+			periodo_inicio=date(2026, 1, 1),
+			periodo_fin=date(2026, 1, 31),
+		)
+		self.client.force_login(self.usuario)
+
+		respuesta = self.client.get(reverse('obligaciones:index'))
+
+		self.assertEqual(
+			list(respuesta.context['page_obj'].object_list),
+			[obligaciones_por_digito[d] for d in range(10)] + [obligacion_sin_nit],
+		)
+
 	def test_generar_view_crea_periodo_configurado(self):
 		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
 		self.client.force_login(self.usuario)
