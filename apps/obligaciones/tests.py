@@ -367,14 +367,47 @@ class ObligacionesIntegracionTests(TestCase):
 		self.assertEqual(respuesta.status_code, 302)
 		self.assertEqual(Obligacion.objects.filter(cliente=self.cliente, tipo=self.tipo).count(), 1)
 
-	def test_modal_muestra_catalogo_y_feriados_sin_enlace_a_admin(self):
+	def test_menu_y_paginas_separan_tipos_y_feriados_del_calendario(self):
 		self.client.force_login(self.usuario)
 		respuesta = self.client.get(reverse('obligaciones:index'))
-		self.assertContains(respuesta, 'Reglas y feriados')
+		self.assertContains(respuesta, 'Tipos de obligaciones')
+		self.assertContains(respuesta, 'Días no laborables')
+		self.assertContains(respuesta, 'data-nav-group-toggle')
+		self.assertContains(respuesta, 'aria-expanded="true"')
 		self.assertContains(respuesta, 'id="modal-obligation-generation"')
 		self.assertContains(respuesta, 'data-generation-frequency')
-		self.assertContains(respuesta, 'Días no laborables')
 		self.assertNotContains(respuesta, 'admin:obligaciones_tipoobligacion_changelist')
+
+		tipos = self.client.get(reverse('obligaciones:tipos'))
+		feriados = self.client.get(reverse('obligaciones:feriados'))
+		self.assertContains(tipos, 'Crear tipo de obligación')
+		self.assertContains(tipos, 'nav-group--active')
+		self.assertContains(tipos, 'tipo-delete-modal')
+		self.assertContains(tipos, 'name="frecuencia"')
+		self.assertContains(tipos, 'data-live-filters')
+		self.assertNotContains(tipos, 'type="submit">Buscar</button>')
+		self.assertContains(feriados, 'Registrar día no laborable')
+		self.assertContains(feriados, 'feriado-delete-modal')
+		self.assertContains(feriados, 'data-live-filters')
+		self.assertNotContains(feriados, 'type="submit">Buscar</button>')
+
+	def test_filtro_de_frecuencia_en_tipos_y_filtros_de_feriados(self):
+		self.client.force_login(self.usuario)
+		tipos_anuales = TipoObligacion.objects.filter(periodicidad=TipoObligacion.Periodicidad.ANUAL)
+		respuesta_tipos = self.client.get(reverse('obligaciones:tipos'), {'frecuencia': 'anual'})
+		self.assertEqual(
+			set(respuesta_tipos.context['page_obj'].object_list),
+			set(tipos_anuales),
+		)
+		self.assertEqual(respuesta_tipos.context['frecuencia_filtro'], 'anual')
+
+		feriado_2025 = DiaNoLaborable.objects.create(fecha=date(2025, 1, 1), descripcion='Año nuevo')
+		DiaNoLaborable.objects.create(fecha=date(2026, 1, 1), descripcion='Año nuevo')
+		respuesta_feriados = self.client.get(reverse('obligaciones:feriados'), {
+			'q': 'nuevo',
+			'anio': '2025',
+		})
+		self.assertEqual(list(respuesta_feriados.context['page_obj'].object_list), [feriado_2025])
 
 	def test_catalogo_inicial_incluye_nuevas_obligaciones(self):
 		self.assertEqual(
@@ -430,6 +463,38 @@ class ObligacionesIntegracionTests(TestCase):
 		self.assertEqual(tipo.nombre, 'Formulario extra mensual')
 		self.assertEqual(tipo.dia_vencimiento, 14)
 
+	def test_modales_de_tipo_tienen_campos_y_datos_para_edicion_y_detalle(self):
+		self.client.force_login(self.usuario)
+		respuesta = self.client.get(reverse('obligaciones:tipos'))
+		self.assertContains(respuesta, 'name="codigo" maxlength="40" readonly')
+		self.assertContains(respuesta, 'data-tipo-edit="configurations"')
+		self.assertContains(respuesta, 'data-tipo-edit="obligations"')
+		self.assertContains(respuesta, 'data-tipo-detail="frequency"')
+		self.assertContains(respuesta, f'data-code="{self.tipo.codigo}"')
+		self.assertContains(respuesta, f'data-frequency="{self.tipo.periodicidad}"')
+		self.assertContains(respuesta, f'data-rule="{self.tipo.regla_vencimiento}"')
+
+	def test_no_permite_eliminar_tipo_asignado_y_permita_desactivar(self):
+		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
+		self.client.force_login(self.usuario)
+		respuesta = self.client.post(reverse('obligaciones:eliminar_tipo', args=(self.tipo.pk,)))
+		self.assertEqual(respuesta.status_code, 302)
+		self.assertTrue(TipoObligacion.objects.filter(pk=self.tipo.pk).exists())
+
+		respuesta = self.client.post(reverse('obligaciones:cambiar_estado_tipo', args=(self.tipo.pk,)))
+		self.assertEqual(respuesta.status_code, 302)
+		self.tipo.refresh_from_db()
+		self.assertFalse(self.tipo.activa)
+
+		tipo_sin_uso = TipoObligacion.objects.create(
+			codigo='tipo_sin_uso',
+			nombre='Tipo sin uso',
+			periodicidad=TipoObligacion.Periodicidad.MENSUAL,
+		)
+		respuesta = self.client.post(reverse('obligaciones:eliminar_tipo', args=(tipo_sin_uso.pk,)))
+		self.assertEqual(respuesta.status_code, 302)
+		self.assertFalse(TipoObligacion.objects.filter(pk=tipo_sin_uso.pk).exists())
+
 	def test_gestiona_feriados_desde_la_interfaz(self):
 		self.client.force_login(self.usuario)
 		respuesta = self.client.post(reverse('obligaciones:crear_dia_no_laborable'), {
@@ -440,3 +505,24 @@ class ObligacionesIntegracionTests(TestCase):
 		respuesta = self.client.post(reverse('obligaciones:eliminar_dia_no_laborable', args=(dia.pk,)))
 		self.assertEqual(respuesta.status_code, 302)
 		self.assertFalse(DiaNoLaborable.objects.filter(pk=dia.pk).exists())
+
+	def test_edita_dia_no_laborable_y_rechaza_fecha_duplicada(self):
+		dia = DiaNoLaborable.objects.create(fecha=date(2026, 12, 25), descripcion='Navidad')
+		DiaNoLaborable.objects.create(fecha=date(2026, 12, 26), descripcion='Feriado existente')
+		self.client.force_login(self.usuario)
+
+		respuesta = self.client.post(reverse('obligaciones:editar_dia_no_laborable', args=(dia.pk,)), {
+			'fecha': '2026-12-26',
+			'descripcion': 'Fecha duplicada',
+		})
+		self.assertEqual(respuesta.status_code, 302)
+		dia.refresh_from_db()
+		self.assertEqual(dia.fecha, date(2026, 12, 25))
+
+		respuesta = self.client.post(reverse('obligaciones:editar_dia_no_laborable', args=(dia.pk,)), {
+			'fecha': '2026-12-27',
+			'descripcion': 'Feriado actualizado',
+		})
+		self.assertEqual(respuesta.status_code, 302)
+		dia.refresh_from_db()
+		self.assertEqual((dia.fecha, dia.descripcion), (date(2026, 12, 27), 'Feriado actualizado'))

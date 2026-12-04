@@ -2,11 +2,11 @@
 {% load static %}
 {% block title %}{{ titulo_modulo }} | ContableBernal{% endblock %}
 {% block workspace_class %}workspace--obligaciones{% endblock %}
-{% block page_css %}<link rel="stylesheet" href="{% static 'css/obligaciones/obligaciones.css' %}"><link rel="stylesheet" href="{% static 'css/obligaciones/Modals/obligaciones_modal.css' %}"><link rel="stylesheet" href="{% static 'css/obligaciones/Modals/generar_obligaciones_modal.css' %}">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/obligaciones/obligaciones.css' %}"><link rel="stylesheet" href="{% static 'css/obligaciones/Modals/generar_obligaciones_modal.css' %}">{% endblock %}
 {% block content %}
 <header class="page-heading">
 	<div><p class="eyebrow">CALENDARIO TRIBUTARIO</p><h1>{{ titulo_modulo }}</h1><p>{{ descripcion_modulo }}</p></div>
-	{% if puede_gestionar %}<div class="obligation-heading-actions"><button class="obligation-button obligation-button--primary" type="button" data-open-generation aria-controls="modal-obligation-generation">Generar obligaciones</button><button class="obligation-button obligation-button--quiet obligation-settings-trigger" type="button" data-open-settings aria-controls="modal-obligation-settings"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#settings"></use></svg>Reglas y feriados</button></div>{% endif %}
+	{% if puede_gestionar %}<div class="obligation-heading-actions"><button class="obligation-button obligation-button--primary" type="button" data-open-generation aria-controls="modal-obligation-generation">Generar obligaciones</button></div>{% endif %}
 </header>
 
 <section class="obligation-toolbar" aria-label="Filtros y generación">
@@ -21,7 +21,6 @@
 	</form>
 </section>
 
-{% include 'obligaciones/Modals/obligaciones_modal.html' %}
 {% include 'obligaciones/Modals/generar_obligaciones_modal.html' %}
 
 <section class="obligation-results" aria-labelledby="results-title">
@@ -41,4 +40,4 @@
 	{% if page_obj.has_other_pages %}<nav class="obligation-pagination" aria-label="Paginación">{% if page_obj.has_previous %}<a href="?{{ query_string }}&pagina={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{{ query_string }}&pagina={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
 </section>
 {% endblock %}
-{% block page_js %}<script defer src="{% static 'js/obligaciones/obligaciones.js' %}"></script><script defer src="{% static 'js/obligaciones/Modals/obligaciones_modal.js' %}"></script><script defer src="{% static 'js/obligaciones/Modals/generar_obligaciones_modal.js' %}"></script>{% endblock %}
+{% block page_js %}<script defer src="{% static 'js/obligaciones/obligaciones.js' %}"></script><script defer src="{% static 'js/obligaciones/Modals/generar_obligaciones_modal.js' %}"></script>{% endblock %}

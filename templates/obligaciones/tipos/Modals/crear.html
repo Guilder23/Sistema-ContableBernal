@@ -1,0 +1,17 @@
+{% if puede_gestionar %}
+<section class="catalog-modal catalog-modal--create" id="tipo-create-modal" role="dialog" aria-modal="true" aria-labelledby="tipo-create-title" hidden>
+	<div class="catalog-modal__backdrop" data-close-tipo-create></div>
+	<div class="catalog-modal__panel">
+		<header class="catalog-modal__header"><div><p class="eyebrow">CATÁLOGO TRIBUTARIO</p><h2 id="tipo-create-title">Crear tipo de obligación</h2></div><button class="obligation-button obligation-button--quiet" type="button" data-close-tipo-create>Cerrar</button></header>
+		<form method="post" action="{% url 'obligaciones:crear_tipo' %}" class="catalog-modal__form">{% csrf_token %}
+			<label><span>Nombre</span><input name="nombre" maxlength="100" required></label>
+			<label><span>Frecuencia</span><select name="periodicidad" required>{% for value, label in periodicidades %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+			<label><span>Regla de vencimiento</span><select name="regla_vencimiento" required>{% for value, label in reglas_vencimiento %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+			<label><span>Día de vencimiento</span><input type="number" name="dia_vencimiento" min="1" max="31" placeholder="Solo para día fijo"></label>
+			<label><span>Meses después del período</span><input type="number" name="meses_despues_periodo" min="0" max="12" value="1" required></label>
+			<label class="catalog-modal__check"><input type="checkbox" name="activa" checked> Activo</label>
+			<footer><button class="obligation-button obligation-button--quiet" type="button" data-close-tipo-create>Cancelar</button><button class="obligation-button obligation-button--primary" type="submit">Crear tipo</button></footer>
+		</form>
+	</div>
+</section>
+{% endif %}

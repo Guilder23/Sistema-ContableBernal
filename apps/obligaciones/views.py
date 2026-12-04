@@ -3,7 +3,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
+from django.db.models.deletion import ProtectedError
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -137,13 +138,9 @@ def index(request):
         'tipos_filtro': TipoObligacion.objects.filter(
             Q(activa=True) | Q(obligaciones__isnull=False)
         ).distinct().order_by('nombre'),
-        'tipos_catalogo': TipoObligacion.objects.all(),
-        'reglas_vencimiento': TipoObligacion.ReglaVencimiento.choices,
-        'dias_no_laborables': DiaNoLaborable.objects.order_by('-fecha')[:30],
         'periodicidades': TipoObligacion.Periodicidad.choices,
         'estados': Obligacion.Estado.choices,
         'anios_disponibles': sorted(anios_disponibles, reverse=True),
-        'meses': MESES,
         'periodo_options': periodo_options,
         'periodicidad': periodicidad,
         'anio': anio,
@@ -156,13 +153,86 @@ def index(request):
         'generacion_periodos': PERIODOS_POR_PERIODICIDAD[TipoObligacion.Periodicidad.MENSUAL],
         'estado_filtro': estado_filtro,
         'puede_gestionar': puede_gestionar_clientes(request.user),
-        'hoy': hoy,
         'total_periodo': obligaciones.count(),
         'pendientes_periodo': obligaciones.filter(estado=Obligacion.Estado.PENDIENTE).count(),
         'vencidas_periodo': obligaciones.filter(
             estado__in=(Obligacion.Estado.PENDIENTE, Obligacion.Estado.EN_PROCESO),
             fecha_vencimiento__lt=hoy,
         ).count(),
+    })
+
+
+@login_required
+def tipos_obligaciones(request):
+    tipos = TipoObligacion.objects.annotate(
+        configuraciones_total=Count('configuraciones_clientes', distinct=True),
+        obligaciones_total=Count('obligaciones', distinct=True),
+    )
+    busqueda = request.GET.get('q', '').strip()
+    if busqueda:
+        tipos = tipos.filter(Q(nombre__icontains=busqueda) | Q(codigo__icontains=busqueda))
+    frecuencia = request.GET.get('frecuencia', '')
+    frecuencias_validas = {valor for valor, _ in TipoObligacion.Periodicidad.choices}
+    if frecuencia not in frecuencias_validas:
+        frecuencia = ''
+    if frecuencia:
+        tipos = tipos.filter(periodicidad=frecuencia)
+    estado = request.GET.get('estado', '')
+    if estado == 'activos':
+        tipos = tipos.filter(activa=True)
+    elif estado == 'inactivos':
+        tipos = tipos.filter(activa=False)
+
+    query_params = request.GET.copy()
+    query_params.pop('pagina', None)
+    pagina = Paginator(tipos.order_by('nombre'), 30).get_page(request.GET.get('pagina'))
+    return render(request, 'obligaciones/tipos/tipos.html', {
+        'titulo_modulo': 'Tipos de obligaciones',
+        'descripcion_modulo': 'Administra el catálogo de obligaciones disponibles para asignar a cada cliente.',
+        'modulo_activo': 'tipos_obligaciones',
+        'tipos': pagina.object_list,
+        'page_obj': pagina,
+        'query_string': query_params.urlencode(),
+        'busqueda': busqueda,
+        'frecuencia_filtro': frecuencia,
+        'estado_filtro': estado,
+        'periodicidades': TipoObligacion.Periodicidad.choices,
+        'reglas_vencimiento': TipoObligacion.ReglaVencimiento.choices,
+        'puede_gestionar': puede_gestionar_clientes(request.user),
+    })
+
+
+@login_required
+def dias_no_laborables(request):
+    dias = DiaNoLaborable.objects.all()
+    busqueda = request.GET.get('q', '').strip()
+    if busqueda:
+        dias = dias.filter(descripcion__icontains=busqueda)
+    anio = request.GET.get('anio', '')
+    if anio.isdigit() and 2000 <= int(anio) <= 2200:
+        anio = int(anio)
+        dias = dias.filter(fecha__year=anio)
+    else:
+        anio = ''
+
+    anios_disponibles = {fecha.year for fecha in DiaNoLaborable.objects.dates('fecha', 'year', order='DESC')}
+    anios_disponibles.add(timezone.localdate().year)
+    if anio:
+        anios_disponibles.add(anio)
+    query_params = request.GET.copy()
+    query_params.pop('pagina', None)
+    pagina = Paginator(dias, 30).get_page(request.GET.get('pagina'))
+    return render(request, 'obligaciones/feriados/feriados.html', {
+        'titulo_modulo': 'Días no laborables',
+        'descripcion_modulo': 'Administra los feriados usados para calcular vencimientos.',
+        'modulo_activo': 'feriados',
+        'dias': pagina.object_list,
+        'page_obj': pagina,
+        'query_string': query_params.urlencode(),
+        'busqueda': busqueda,
+        'anio': anio,
+        'anios_disponibles': sorted(anios_disponibles, reverse=True),
+        'puede_gestionar': puede_gestionar_clientes(request.user),
     })
 
 
@@ -339,6 +409,7 @@ def actualizar_vencimiento(request, obligacion_id):
 
 
 def _guardar_tipo(request, tipo=None):
+    es_nuevo = tipo is None
     nombre = request.POST.get('nombre', '').strip()
     periodicidad = request.POST.get('periodicidad', '')
     regla = request.POST.get('regla_vencimiento', TipoObligacion.ReglaVencimiento.MANUAL)
@@ -352,17 +423,17 @@ def _guardar_tipo(request, tipo=None):
         meses_despues = int(request.POST.get('meses_despues_periodo', '1'))
     except (TypeError, ValueError):
         messages.error(request, 'El día y los meses de desplazamiento deben ser números válidos.')
-        return redirect('obligaciones:index')
+        return redirect('obligaciones:tipos')
 
     if not nombre or len(nombre) > 100 or not codigo:
         messages.error(request, 'El nombre del tipo es obligatorio y debe generar un código válido.')
-        return redirect('obligaciones:index')
+        return redirect('obligaciones:tipos')
     if periodicidad not in periodicidades_validas or regla not in reglas_validas:
         messages.error(request, 'Selecciona una periodicidad y una regla válidas.')
-        return redirect('obligaciones:index')
+        return redirect('obligaciones:tipos')
     if not 0 <= meses_despues <= 12:
         messages.error(request, 'El desplazamiento debe estar entre 0 y 12 meses.')
-        return redirect('obligaciones:index')
+        return redirect('obligaciones:tipos')
 
     tipo = tipo or TipoObligacion()
     tipo.codigo = codigo
@@ -376,19 +447,19 @@ def _guardar_tipo(request, tipo=None):
         tipo.full_clean()
     except ValidationError as error:
         messages.error(request, ' '.join(error.messages))
-        return redirect('obligaciones:index')
+        return redirect('obligaciones:tipos')
     tipo.save()
     registrar_historial(
         cliente=None,
         usuario=request.user,
-        tipo_accion=EntradaHistorial.TipoAccion.MODIFICACION,
+        tipo_accion=EntradaHistorial.TipoAccion.CREACION if es_nuevo else EntradaHistorial.TipoAccion.MODIFICACION,
         seccion=EntradaHistorial.Seccion.OBLIGACIONES,
         referencia=tipo.nombre,
         titulo=f'Tipo de obligación guardado: {tipo.nombre}',
         descripcion=f'Periodicidad: {tipo.get_periodicidad_display()}',
     )
     messages.success(request, f'Se guardó el tipo de obligación {tipo.nombre}.')
-    return redirect('obligaciones:index')
+    return redirect('obligaciones:tipos')
 
 
 @solo_gestores_clientes
@@ -402,6 +473,51 @@ def crear_tipo(request):
 def editar_tipo(request, tipo_id):
     tipo = get_object_or_404(TipoObligacion, pk=tipo_id)
     return _guardar_tipo(request, tipo)
+
+
+@solo_gestores_clientes
+@require_POST
+def cambiar_estado_tipo(request, tipo_id):
+    tipo = get_object_or_404(TipoObligacion, pk=tipo_id)
+    tipo.activa = not tipo.activa
+    tipo.save(update_fields=('activa',))
+    estado = 'activado' if tipo.activa else 'desactivado'
+    registrar_historial(
+        cliente=None,
+        usuario=request.user,
+        tipo_accion=EntradaHistorial.TipoAccion.MODIFICACION,
+        seccion=EntradaHistorial.Seccion.OBLIGACIONES,
+        referencia=tipo.nombre,
+        titulo=f'Tipo de obligación {estado}: {tipo.nombre}',
+    )
+    messages.success(request, f'Se {estado} el tipo de obligación {tipo.nombre}.')
+    return redirect('obligaciones:tipos')
+
+
+@solo_gestores_clientes
+@require_POST
+def eliminar_tipo(request, tipo_id):
+    tipo = get_object_or_404(TipoObligacion, pk=tipo_id)
+    nombre = tipo.nombre
+    if tipo.configuraciones_clientes.exists() or tipo.obligaciones.exists():
+        messages.error(request, 'No se puede eliminar este tipo porque está asignado a clientes o tiene obligaciones generadas. Puedes desactivarlo.')
+        return redirect('obligaciones:tipos')
+    try:
+        with transaction.atomic():
+            tipo.delete()
+    except ProtectedError:
+        messages.error(request, 'No se puede eliminar este tipo porque está siendo utilizado. Puedes desactivarlo.')
+        return redirect('obligaciones:tipos')
+    registrar_historial(
+        cliente=None,
+        usuario=request.user,
+        tipo_accion=EntradaHistorial.TipoAccion.OTRO,
+        seccion=EntradaHistorial.Seccion.OBLIGACIONES,
+        referencia=nombre,
+        titulo=f'Tipo de obligación eliminado: {nombre}',
+    )
+    messages.success(request, f'Se eliminó el tipo de obligación {nombre}.')
+    return redirect('obligaciones:tipos')
 
 
 @solo_gestores_clientes
@@ -425,7 +541,34 @@ def crear_dia_no_laborable(request):
         messages.success(request, f'Se registró el día no laborable {fecha:%d/%m/%Y}.')
     else:
         messages.warning(request, 'Ya existe un día no laborable con esa fecha.')
-    return redirect('obligaciones:index')
+    return redirect('obligaciones:feriados')
+
+
+@solo_gestores_clientes
+@require_POST
+def editar_dia_no_laborable(request, dia_id):
+    dia = get_object_or_404(DiaNoLaborable, pk=dia_id)
+    fecha = parse_date(request.POST.get('fecha', ''))
+    descripcion = request.POST.get('descripcion', '').strip()
+    if fecha is None or not descripcion or len(descripcion) > 120:
+        messages.error(request, 'Ingresa una fecha válida y una descripción de hasta 120 caracteres.')
+        return redirect('obligaciones:feriados')
+    if DiaNoLaborable.objects.filter(fecha=fecha).exclude(pk=dia.pk).exists():
+        messages.error(request, 'Ya existe un día no laborable con esa fecha.')
+        return redirect('obligaciones:feriados')
+    dia.fecha = fecha
+    dia.descripcion = descripcion
+    dia.save(update_fields=('fecha', 'descripcion'))
+    registrar_historial(
+        cliente=None,
+        usuario=request.user,
+        tipo_accion=EntradaHistorial.TipoAccion.MODIFICACION,
+        seccion=EntradaHistorial.Seccion.OBLIGACIONES,
+        referencia=descripcion,
+        titulo=f'Día no laborable actualizado: {fecha:%d/%m/%Y}',
+    )
+    messages.success(request, f'Se actualizó el día no laborable {fecha:%d/%m/%Y}.')
+    return redirect('obligaciones:feriados')
 
 
 @solo_gestores_clientes
@@ -442,4 +585,4 @@ def eliminar_dia_no_laborable(request, dia_id):
     )
     dia.delete()
     messages.success(request, 'Se eliminó el día no laborable.')
-    return redirect('obligaciones:index')
+    return redirect('obligaciones:feriados')

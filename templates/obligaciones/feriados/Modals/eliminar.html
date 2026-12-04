@@ -1,0 +1,9 @@
+{% if puede_gestionar %}
+<section class="catalog-modal catalog-modal--delete" id="feriado-delete-modal" role="dialog" aria-modal="true" aria-labelledby="feriado-delete-title" hidden>
+	<div class="catalog-modal__backdrop" data-close-feriado-delete></div>
+	<div class="catalog-modal__panel">
+		<header class="catalog-modal__header"><div><p class="eyebrow">CONFIRMAR ACCIÓN</p><h2 id="feriado-delete-title">Eliminar día no laborable</h2></div><button class="obligation-button obligation-button--quiet" type="button" data-close-feriado-delete>Cerrar</button></header>
+		<div class="catalog-modal__form"><p>¿Eliminar el feriado <strong data-feriado-delete-date></strong> — <span data-feriado-delete-description></span>?</p><form method="post" data-feriado-delete-form>{% csrf_token %}<footer><button class="obligation-button obligation-button--quiet" type="button" data-close-feriado-delete>Cancelar</button><button class="obligation-button obligation-button--primary" type="submit">Eliminar</button></footer></form></div>
+	</div>
+</section>
+{% endif %}

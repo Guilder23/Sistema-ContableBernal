@@ -1,0 +1,66 @@
+{% extends 'base/base.html' %}
+{% load static %}
+{% block title %}{{ titulo_modulo }} | ContableBernal{% endblock %}
+{% block workspace_class %}workspace--obligaciones{% endblock %}
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'css/obligaciones/obligaciones.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/tipos/tipos.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/catalogo_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/tipos/Modals/crear.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/tipos/Modals/editar.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/tipos/Modals/detalle.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/tipos/Modals/eliminar.css' %}">
+{% endblock %}
+{% block content %}
+<header class="page-heading">
+	<div><p class="eyebrow">CATÁLOGO TRIBUTARIO</p><h1>{{ titulo_modulo }}</h1><p>{{ descripcion_modulo }}</p></div>
+	{% if puede_gestionar %}<button class="obligation-button obligation-button--primary" type="button" data-open-tipo-create aria-haspopup="dialog" aria-controls="tipo-create-modal" aria-expanded="false">Crear tipo</button>{% endif %}
+</header>
+
+<section class="tipo-management">
+	<form method="get" class="tipo-filters" aria-label="Buscar tipos de obligaciones" data-live-filters>
+		<label><span>Buscar por nombre o código</span><input type="search" name="q" value="{{ busqueda }}" placeholder="Nombre o código"></label>
+		<label><span>Frecuencia</span><select name="frecuencia"><option value="">Todas</option>{% for value, label in periodicidades %}<option value="{{ value }}" {% if frecuencia_filtro == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+		<label><span>Estado</span><select name="estado"><option value="">Todos</option><option value="activos" {% if estado_filtro == 'activos' %}selected{% endif %}>Activos</option><option value="inactivos" {% if estado_filtro == 'inactivos' %}selected{% endif %}>Inactivos</option></select></label>
+	</form>
+	<div class="tipo-table-wrap">
+		<table class="obligation-table">
+			<thead><tr><th>Tipo</th><th>Frecuencia</th><th>Regla de vencimiento</th><th>Asignaciones</th><th>Estado</th><th>Acciones</th></tr></thead>
+			<tbody>
+			{% for tipo in tipos %}
+				<tr>
+					<td><strong>{{ tipo.nombre }}</strong><small>{{ tipo.codigo }}</small></td>
+					<td>{{ tipo.get_periodicidad_display }}</td>
+					<td>{{ tipo.get_regla_vencimiento_display }}</td>
+					<td>{{ tipo.configuraciones_total }} cliente(s) · {{ tipo.obligaciones_total }} obligación(es)</td>
+					<td><span class="obligation-status{% if not tipo.activa %} obligation-status--cancelada{% endif %}">{% if tipo.activa %}Activo{% else %}Inactivo{% endif %}</span></td>
+					<td><div class="tipo-actions">
+						<button class="icon-action icon-action--view" type="button" title="Ver detalle del tipo" aria-label="Ver detalle de {{ tipo.nombre }}" data-open-tipo-detail aria-haspopup="dialog" aria-controls="tipo-detail-modal" aria-expanded="false" data-name="{{ tipo.nombre }}" data-code="{{ tipo.codigo }}" data-frequency="{{ tipo.get_periodicidad_display }}" data-rule="{{ tipo.get_regla_vencimiento_display }}" data-day="{{ tipo.dia_vencimiento|default:'—' }}" data-months="{{ tipo.meses_despues_periodo }}" data-status="{% if tipo.activa %}Activo{% else %}Inactivo{% endif %}" data-configurations="{{ tipo.configuraciones_total }}" data-obligations="{{ tipo.obligaciones_total }}"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#eye"></use></svg></button>
+						{% if puede_gestionar %}
+						<button class="icon-action icon-action--edit" type="button" title="Editar tipo" aria-label="Editar {{ tipo.nombre }}" data-open-tipo-edit aria-haspopup="dialog" aria-controls="tipo-edit-modal" aria-expanded="false" data-url="{% url 'obligaciones:editar_tipo' tipo.pk %}" data-code="{{ tipo.codigo }}" data-name="{{ tipo.nombre }}" data-frequency="{{ tipo.periodicidad }}" data-rule="{{ tipo.regla_vencimiento }}" data-day="{{ tipo.dia_vencimiento|default_if_none:'' }}" data-months="{{ tipo.meses_despues_periodo }}" data-active="{{ tipo.activa|yesno:'true,false' }}" data-configurations="{{ tipo.configuraciones_total }}" data-obligations="{{ tipo.obligaciones_total }}"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#pencil"></use></svg></button>
+						<form method="post" action="{% url 'obligaciones:cambiar_estado_tipo' tipo.pk %}">{% csrf_token %}<button class="icon-action {% if tipo.activa %}icon-action--toggle-on{% else %}icon-action--toggle-off{% endif %}" type="submit" title="{% if tipo.activa %}Desactivar tipo{% else %}Activar tipo{% endif %}" aria-label="{% if tipo.activa %}Desactivar{% else %}Activar{% endif %} {{ tipo.nombre }}"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#toggle-{% if tipo.activa %}on{% else %}off{% endif %}"></use></svg></button></form>
+						<button class="icon-action icon-action--delete" type="button" title="{% if tipo.configuraciones_total or tipo.obligaciones_total %}No se puede eliminar porque está asignado o tiene obligaciones generadas{% else %}Eliminar tipo{% endif %}" aria-label="Eliminar {{ tipo.nombre }}" data-open-tipo-delete aria-haspopup="dialog" aria-controls="tipo-delete-modal" aria-expanded="false" data-url="{% url 'obligaciones:eliminar_tipo' tipo.pk %}" data-name="{{ tipo.nombre }}" {% if tipo.configuraciones_total or tipo.obligaciones_total %}disabled{% endif %}><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#trash"></use></svg></button>
+						{% endif %}
+					</div></td>
+				</tr>
+			{% empty %}
+				<tr><td colspan="6" class="obligation-empty">No se encontraron tipos de obligaciones.</td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</div>
+	{% if page_obj.has_other_pages %}<nav class="obligation-pagination" aria-label="Paginación">{% if page_obj.has_previous %}<a href="?{{ query_string }}&pagina={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{{ query_string }}&pagina={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
+</section>
+
+{% include 'obligaciones/tipos/Modals/crear.html' %}
+{% include 'obligaciones/tipos/Modals/editar.html' %}
+{% include 'obligaciones/tipos/Modals/detalle.html' %}
+{% include 'obligaciones/tipos/Modals/eliminar.html' %}
+{% endblock %}
+{% block page_js %}
+<script defer src="{% static 'js/obligaciones/tipos/tipos.js' %}"></script>
+<script defer src="{% static 'js/obligaciones/tipos/Modals/crear.js' %}"></script>
+<script defer src="{% static 'js/obligaciones/tipos/Modals/editar.js' %}"></script>
+<script defer src="{% static 'js/obligaciones/tipos/Modals/detalle.js' %}"></script>
+<script defer src="{% static 'js/obligaciones/tipos/Modals/eliminar.js' %}"></script>
+{% endblock %}

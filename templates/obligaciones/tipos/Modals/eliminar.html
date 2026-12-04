@@ -1,0 +1,9 @@
+{% if puede_gestionar %}
+<section class="catalog-modal catalog-modal--delete" id="tipo-delete-modal" role="dialog" aria-modal="true" aria-labelledby="tipo-delete-title" hidden>
+	<div class="catalog-modal__backdrop" data-close-tipo-delete></div>
+	<div class="catalog-modal__panel">
+		<header class="catalog-modal__header"><div><p class="eyebrow">CONFIRMAR ACCIÓN</p><h2 id="tipo-delete-title">Eliminar tipo de obligación</h2></div><button class="obligation-button obligation-button--quiet" type="button" data-close-tipo-delete>Cerrar</button></header>
+		<div class="catalog-modal__form"><p>¿Eliminar el tipo <strong data-tipo-delete-name></strong>? Esta acción no se puede deshacer.</p><p>Los tipos asignados a clientes o con obligaciones generadas no se pueden eliminar; desactívalos en su lugar.</p><form method="post" data-tipo-delete-form>{% csrf_token %}<footer><button class="obligation-button obligation-button--quiet" type="button" data-close-tipo-delete>Cancelar</button><button class="obligation-button obligation-button--primary" type="submit">Eliminar</button></footer></form></div>
+	</div>
+</section>
+{% endif %}

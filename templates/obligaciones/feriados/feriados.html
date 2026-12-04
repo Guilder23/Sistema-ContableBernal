@@ -1,0 +1,62 @@
+{% extends 'base/base.html' %}
+{% load static %}
+{% block title %}{{ titulo_modulo }} | ContableBernal{% endblock %}
+{% block workspace_class %}workspace--obligaciones{% endblock %}
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'css/obligaciones/obligaciones.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/feriados/feriados.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/catalogo_modal.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/feriados/Modals/crear.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/feriados/Modals/editar.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/feriados/Modals/detalle.css' %}">
+<link rel="stylesheet" href="{% static 'css/obligaciones/feriados/Modals/eliminar.css' %}">
+{% endblock %}
+{% block content %}
+<header class="page-heading">
+	<div><p class="eyebrow">CALENDARIO TRIBUTARIO</p><h1>{{ titulo_modulo }}</h1><p>{{ descripcion_modulo }}</p></div>
+	{% if puede_gestionar %}<button class="obligation-button obligation-button--primary" type="button" data-open-feriado-create aria-haspopup="dialog" aria-controls="feriado-create-modal" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#plus"></use></svg>Registrar día</button>{% endif %}
+</header>
+
+<section class="feriado-management">
+	<div class="feriado-list-heading"><div><p class="eyebrow">GESTIÓN DE CALENDARIO</p><h2>Feriados registrados</h2></div><span class="feriado-count">{{ page_obj.paginator.count }} registrado{{ page_obj.paginator.count|pluralize:"s" }}</span></div>
+	<form method="get" class="feriado-filters" aria-label="Buscar días no laborables" data-live-filters>
+		<label><span>Buscar por descripción</span><span class="feriado-search-control"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#search"></use></svg><input type="search" name="q" value="{{ busqueda }}" placeholder="Ej. Feriado nacional"></span></label>
+		<label><span>Año</span><select name="anio"><option value="">Todos</option>{% for value in anios_disponibles %}<option value="{{ value }}" {% if anio == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+	</form>
+	<div class="feriado-table-wrap">
+		<table class="obligation-table feriado-table">
+			<thead><tr><th>Fecha</th><th>Descripción</th><th>Acciones</th></tr></thead>
+			<tbody>
+			{% for dia in dias %}
+				<tr>
+					<td><span class="feriado-date"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#calendar"></use></svg>{{ dia.fecha|date:'d/m/Y' }}</span></td>
+					<td><strong class="feriado-description">{{ dia.descripcion }}</strong></td>
+					<td><div class="feriado-actions">
+						<button class="icon-action icon-action--view" type="button" title="Ver detalle del feriado" aria-label="Ver detalle del feriado {{ dia.descripcion }}" data-open-feriado-detail aria-haspopup="dialog" aria-controls="feriado-detail-modal" aria-expanded="false" data-date="{{ dia.fecha|date:'d/m/Y' }}" data-description="{{ dia.descripcion }}"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#eye"></use></svg></button>
+						{% if puede_gestionar %}
+						<button class="icon-action icon-action--edit" type="button" title="Editar feriado" aria-label="Editar feriado {{ dia.descripcion }}" data-open-feriado-edit aria-haspopup="dialog" aria-controls="feriado-edit-modal" aria-expanded="false" data-url="{% url 'obligaciones:editar_dia_no_laborable' dia.pk %}" data-date="{{ dia.fecha|date:'Y-m-d' }}" data-description="{{ dia.descripcion }}"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#pencil"></use></svg></button>
+						<button class="icon-action icon-action--delete" type="button" title="Eliminar feriado" aria-label="Eliminar feriado {{ dia.descripcion }}" data-open-feriado-delete aria-haspopup="dialog" aria-controls="feriado-delete-modal" aria-expanded="false" data-url="{% url 'obligaciones:eliminar_dia_no_laborable' dia.pk %}" data-date="{{ dia.fecha|date:'d/m/Y' }}" data-description="{{ dia.descripcion }}"><svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#trash"></use></svg></button>
+						{% endif %}
+					</div></td>
+				</tr>
+			{% empty %}
+				<tr><td colspan="3" class="obligation-empty">No se encontraron días no laborables.</td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</div>
+	{% if page_obj.has_other_pages %}<nav class="obligation-pagination" aria-label="Paginación">{% if page_obj.has_previous %}<a href="?{{ query_string }}&pagina={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{{ query_string }}&pagina={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
+</section>
+
+{% include 'obligaciones/feriados/Modals/crear.html' %}
+{% include 'obligaciones/feriados/Modals/editar.html' %}
+{% include 'obligaciones/feriados/Modals/detalle.html' %}
+{% include 'obligaciones/feriados/Modals/eliminar.html' %}
+{% endblock %}
+{% block page_js %}
+<script defer src="{% static 'js/obligaciones/feriados/feriados.js' %}"></script>
+<script defer src="{% static 'js/obligaciones/feriados/Modals/crear.js' %}"></script>
+<script defer src="{% static 'js/obligaciones/feriados/Modals/editar.js' %}"></script>
+<script defer src="{% static 'js/obligaciones/feriados/Modals/detalle.js' %}"></script>
+<script defer src="{% static 'js/obligaciones/feriados/Modals/eliminar.js' %}"></script>
+{% endblock %}

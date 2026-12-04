@@ -1,0 +1,4 @@
+.catalog-modal--edit .catalog-modal__panel { border-top-color: #a74e3d; }
+.catalog-modal--edit input[readonly] { background: #f8f2eb; color: var(--muted); }
+.catalog-modal__summary { grid-column: 1 / -1; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fffaf5; color: var(--muted); font-size: 12px; }
+.catalog-modal__summary strong { color: var(--ink); }

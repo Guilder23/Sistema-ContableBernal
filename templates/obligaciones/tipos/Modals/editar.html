@@ -1,0 +1,19 @@
+{% if puede_gestionar %}
+<section class="catalog-modal catalog-modal--edit" id="tipo-edit-modal" role="dialog" aria-modal="true" aria-labelledby="tipo-edit-title" hidden>
+	<div class="catalog-modal__backdrop" data-close-tipo-edit></div>
+	<div class="catalog-modal__panel">
+		<header class="catalog-modal__header"><div><p class="eyebrow">CATÁLOGO TRIBUTARIO</p><h2 id="tipo-edit-title">Editar tipo de obligación</h2></div><button class="obligation-button obligation-button--quiet" type="button" data-close-tipo-edit>Cerrar</button></header>
+		<form method="post" class="catalog-modal__form" data-tipo-edit-form>{% csrf_token %}
+			<label><span>Nombre</span><input name="nombre" maxlength="100" required></label>
+			<label><span>Código</span><input name="codigo" maxlength="40" readonly></label>
+			<label><span>Frecuencia</span><select name="periodicidad" required>{% for value, label in periodicidades %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+			<label><span>Regla de vencimiento</span><select name="regla_vencimiento" required>{% for value, label in reglas_vencimiento %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+			<label><span>Día de vencimiento</span><input type="number" name="dia_vencimiento" min="1" max="31"></label>
+			<label><span>Meses después del período</span><input type="number" name="meses_despues_periodo" min="0" max="12" required></label>
+			<label class="catalog-modal__check"><input type="checkbox" name="activa"> Activo</label>
+			<p class="catalog-modal__summary">Clientes asignados: <strong data-tipo-edit="configurations">0</strong><span aria-hidden="true"> · </span>Obligaciones generadas: <strong data-tipo-edit="obligations">0</strong></p>
+			<footer><button class="obligation-button obligation-button--quiet" type="button" data-close-tipo-edit>Cancelar</button><button class="obligation-button obligation-button--primary" type="submit">Guardar cambios</button></footer>
+		</form>
+	</div>
+</section>
+{% endif %}

@@ -1,0 +1,13 @@
+{% if puede_gestionar %}
+<section class="catalog-modal catalog-modal--create" id="feriado-create-modal" role="dialog" aria-modal="true" aria-labelledby="feriado-create-title" hidden>
+	<div class="catalog-modal__backdrop" data-close-feriado-create></div>
+	<div class="catalog-modal__panel">
+		<header class="catalog-modal__header"><div><p class="eyebrow">CALENDARIO TRIBUTARIO</p><h2 id="feriado-create-title">Registrar día no laborable</h2></div><button class="obligation-button obligation-button--quiet" type="button" data-close-feriado-create>Cerrar</button></header>
+		<form method="post" action="{% url 'obligaciones:crear_dia_no_laborable' %}" class="catalog-modal__form">{% csrf_token %}
+			<label><span>Fecha</span><input type="date" name="fecha" required></label>
+			<label><span>Descripción</span><input name="descripcion" maxlength="120" placeholder="Ej. Feriado nacional" required></label>
+			<footer><button class="obligation-button obligation-button--quiet" type="button" data-close-feriado-create>Cancelar</button><button class="obligation-button obligation-button--primary" type="submit">Registrar</button></footer>
+		</form>
+	</div>
+</section>
+{% endif %}

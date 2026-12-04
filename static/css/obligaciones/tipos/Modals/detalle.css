@@ -1,0 +1,2 @@
+.catalog-modal--detail .catalog-modal__panel { border-top-color: var(--forest); }
+.catalog-modal--detail .catalog-modal__details > div:last-child { grid-column: 1 / -1; }
