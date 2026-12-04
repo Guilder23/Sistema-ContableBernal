@@ -1,0 +1,24 @@
+{% if puede_gestionar %}
+<section class="obligation-generation-modal" id="modal-obligation-generation" role="dialog" aria-modal="true" aria-labelledby="obligation-generation-title" hidden>
+	<div class="obligation-generation-modal__backdrop" data-close-generation></div>
+	<div class="obligation-generation-modal__panel">
+		<header class="obligation-generation-modal__header">
+			<div><p class="eyebrow">CALENDARIO TRIBUTARIO</p><h2 id="obligation-generation-title">Generar obligaciones</h2></div>
+			<button class="obligation-generation-modal__close" type="button" data-close-generation>Cerrar</button>
+		</header>
+		<form method="post" action="{% url 'obligaciones:generar' %}" class="obligation-generation-form">
+			{% csrf_token %}
+			<p>Selecciona el período. Se generarán las obligaciones activas configuradas en las cuentas de los clientes; las que ya existen se omitirán.</p>
+			<div class="obligation-generation-fields">
+				<label><span>Frecuencia</span><select name="periodicidad" data-generation-frequency>{% for value, label in periodicidades %}<option value="{{ value }}" {% if generacion_periodicidad == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+				<label><span>Año</span><input type="number" name="anio" min="2000" max="2200" value="{{ generacion_anio }}" required></label>
+				<label><span>Período</span><select name="periodo_numero" data-generation-period>{% for value, label in generacion_periodos %}<option value="{{ value }}" {% if generacion_numero == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+			</div>
+			<footer class="obligation-generation-actions">
+				<button class="obligation-button obligation-button--quiet" type="button" data-close-generation>Cancelar</button>
+				<button class="obligation-button obligation-button--primary" type="submit">Generar obligaciones</button>
+			</footer>
+		</form>
+	</div>
+</section>
+{% endif %}

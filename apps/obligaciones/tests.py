@@ -285,7 +285,7 @@ class ObligacionesIntegracionTests(TestCase):
 			'periodicidad': 'mensual', 'anio': 2026, 'periodo_numero': 9, 'config_cliente': self.cliente.pk,
 		})
 		self.assertEqual(respuesta.status_code, 200)
-		self.assertContains(respuesta, 'Obligaciones aplicables')
+		self.assertNotContains(respuesta, 'Obligaciones aplicables')
 
 	def test_listado_inicia_con_filtros_todos_y_muestra_todos_los_periodos(self):
 		Obligacion.objects.create(
@@ -313,6 +313,51 @@ class ObligacionesIntegracionTests(TestCase):
 		self.assertEqual(respuesta.context['periodo_numero'], '')
 		self.assertEqual(respuesta.context['total_periodo'], 2)
 
+	def test_filtros_buscan_cliente_por_nombre_nit_y_tipo_de_obligacion(self):
+		otro_cliente = Cliente.objects.create(
+			nombre='Empresa secundaria',
+			nit='987654-3',
+			actividad=Cliente.Actividad.COMERCIAL,
+		)
+		tipo_anual = TipoObligacion.objects.get(codigo='iue_500')
+		obligaciones = [
+			Obligacion.objects.create(
+				cliente=self.cliente,
+				tipo=self.tipo,
+				anio=2026,
+				periodo_numero=9,
+				periodo_inicio=date(2026, 9, 1),
+				periodo_fin=date(2026, 9, 30),
+			),
+			Obligacion.objects.create(
+				cliente=otro_cliente,
+				tipo=tipo_anual,
+				anio=2025,
+				periodo_numero=0,
+				periodo_inicio=date(2025, 1, 1),
+				periodo_fin=date(2025, 12, 31),
+			),
+		]
+		self.client.force_login(self.usuario)
+
+		for consulta, esperada in (
+			({'q': 'Cliente integrado'}, obligaciones[0]),
+			({'q': '987654'}, obligaciones[1]),
+			({'tipo': str(tipo_anual.pk)}, obligaciones[1]),
+			({'periodicidad': 'anual', 'periodo_numero': '0'}, obligaciones[1]),
+		):
+			respuesta = self.client.get(reverse('obligaciones:index'), consulta)
+			self.assertEqual(respuesta.status_code, 200)
+			self.assertEqual(list(respuesta.context['page_obj'].object_list), [esperada])
+
+		respuesta = self.client.get(reverse('obligaciones:index'))
+		self.assertContains(respuesta, 'Buscar cliente por nombre o NIT')
+		self.assertContains(respuesta, 'name="tipo"')
+		self.assertContains(respuesta, 'select name="anio"')
+		self.assertNotContains(respuesta, 'name="cliente"')
+		self.assertNotContains(respuesta, '>Filtrar<')
+		self.assertNotContains(respuesta, 'CONFIGURACIÓN POR CLIENTE')
+
 	def test_generar_view_crea_periodo_configurado(self):
 		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
 		self.client.force_login(self.usuario)
@@ -326,6 +371,8 @@ class ObligacionesIntegracionTests(TestCase):
 		self.client.force_login(self.usuario)
 		respuesta = self.client.get(reverse('obligaciones:index'))
 		self.assertContains(respuesta, 'Reglas y feriados')
+		self.assertContains(respuesta, 'id="modal-obligation-generation"')
+		self.assertContains(respuesta, 'data-generation-frequency')
 		self.assertContains(respuesta, 'Días no laborables')
 		self.assertNotContains(respuesta, 'admin:obligaciones_tipoobligacion_changelist')
 

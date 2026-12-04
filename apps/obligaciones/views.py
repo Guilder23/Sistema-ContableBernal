@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -83,22 +84,30 @@ def index(request):
     except (TypeError, ValueError):
         numero = ''
     maximo = len(PERIODOS_POR_PERIODICIDAD.get(periodicidad, ()))
-    if maximo:
+    if periodicidad == TipoObligacion.Periodicidad.ANUAL:
+        if numero != '' and numero != 0:
+            numero = ''
+    elif maximo:
         if numero != '' and not 1 <= numero <= maximo:
             numero = ''
     else:
         numero = ''
 
     obligaciones = Obligacion.objects.select_related('cliente', 'tipo', 'completada_por').all()
+    busqueda = request.GET.get('q', '').strip()
+    if busqueda:
+        obligaciones = obligaciones.filter(
+            Q(cliente__nombre__icontains=busqueda) | Q(cliente__nit__icontains=busqueda)
+        )
     if periodicidad:
         obligaciones = obligaciones.filter(tipo__periodicidad=periodicidad)
     if anio:
         obligaciones = obligaciones.filter(anio=anio)
     if numero != '':
         obligaciones = obligaciones.filter(periodo_numero=numero)
-    cliente_filtro = request.GET.get('cliente', '')
-    if cliente_filtro.isdigit():
-        obligaciones = obligaciones.filter(cliente_id=int(cliente_filtro))
+    tipo_filtro = request.GET.get('tipo', '')
+    if tipo_filtro.isdigit():
+        obligaciones = obligaciones.filter(tipo_id=int(tipo_filtro))
     estado_filtro = request.GET.get('estado', '')
     estados_validos = {valor for valor, _ in Obligacion.Estado.choices}
     if estado_filtro in estados_validos:
@@ -108,41 +117,44 @@ def index(request):
     query_params.pop('pagina', None)
     pagina = Paginator(obligaciones, 40).get_page(request.GET.get('pagina'))
 
-    config_cliente_id = request.GET.get('config_cliente', '')
-    cliente_config = Cliente.objects.filter(pk=config_cliente_id, estado=Cliente.Estado.ACTIVO).first() if config_cliente_id.isdigit() else None
-    configuraciones_ids = set()
-    if cliente_config:
-        configuraciones_ids = set(
-            ConfiguracionCliente.objects.filter(cliente=cliente_config, activa=True).values_list('tipo_id', flat=True)
-        )
+    anios_disponibles = set(Obligacion.objects.values_list('anio', flat=True))
+    anios_disponibles.add(hoy.year)
+    if anio:
+        anios_disponibles.add(anio)
+    periodo_options = (('', 'Todos'),)
+    if periodicidad == TipoObligacion.Periodicidad.ANUAL:
+        periodo_options += ((0, 'Ejercicio fiscal'),)
+    elif periodicidad in PERIODOS_POR_PERIODICIDAD:
+        periodo_options += PERIODOS_POR_PERIODICIDAD[periodicidad]
 
     return render(request, 'obligaciones/obligaciones.html', {
         'titulo_modulo': 'Obligaciones',
-        'descripcion_modulo': 'Configura, genera y controla los vencimientos de cada cliente.',
+        'descripcion_modulo': 'Genera y controla los vencimientos configurados en la cuenta de cada cliente.',
         'modulo_activo': 'obligaciones',
         'obligaciones': pagina.object_list,
         'page_obj': pagina,
         'query_string': query_params.urlencode(),
-        'clientes': Cliente.objects.filter(estado=Cliente.Estado.ACTIVO).order_by('nombre'),
-        'tipos': TipoObligacion.objects.filter(activa=True),
+        'tipos_filtro': TipoObligacion.objects.filter(
+            Q(activa=True) | Q(obligaciones__isnull=False)
+        ).distinct().order_by('nombre'),
         'tipos_catalogo': TipoObligacion.objects.all(),
         'reglas_vencimiento': TipoObligacion.ReglaVencimiento.choices,
         'dias_no_laborables': DiaNoLaborable.objects.order_by('-fecha')[:30],
         'periodicidades': TipoObligacion.Periodicidad.choices,
         'estados': Obligacion.Estado.choices,
+        'anios_disponibles': sorted(anios_disponibles, reverse=True),
         'meses': MESES,
-        'periodo_options': ((('', 'Todos'),) + PERIODOS_POR_PERIODICIDAD[periodicidad]) if periodicidad in PERIODOS_POR_PERIODICIDAD else (('', 'Todos'),),
+        'periodo_options': periodo_options,
         'periodicidad': periodicidad,
         'anio': anio,
         'periodo_numero': numero,
+        'busqueda': busqueda,
+        'tipo_filtro': tipo_filtro,
         'generacion_periodicidad': TipoObligacion.Periodicidad.MENSUAL,
         'generacion_anio': hoy.year,
         'generacion_numero': hoy.month,
         'generacion_periodos': PERIODOS_POR_PERIODICIDAD[TipoObligacion.Periodicidad.MENSUAL],
-        'cliente_filtro': cliente_filtro,
         'estado_filtro': estado_filtro,
-        'cliente_config': cliente_config,
-        'configuraciones_ids': configuraciones_ids,
         'puede_gestionar': puede_gestionar_clientes(request.user),
         'hoy': hoy,
         'total_periodo': obligaciones.count(),

@@ -1,10 +1,10 @@
 const moduleRoot = document.querySelector('.workspace--obligaciones');
+const filterForm = moduleRoot?.querySelector('.obligation-filter');
 const filterFrequency = moduleRoot?.querySelector('[data-filter-periodicity]');
 const filterPeriod = moduleRoot?.querySelector('[data-filter-period-number]');
+const liveSearch = moduleRoot?.querySelector('[data-live-search]');
 const generationFrequency = moduleRoot?.querySelector('[data-generation-frequency]');
 const generationPeriod = moduleRoot?.querySelector('[data-generation-period]');
-const generationYear = moduleRoot?.querySelector('[data-generation-year]');
-const configurationForm = moduleRoot?.querySelector('.obligation-type-form');
 
 const monthOptions = [
 	['1', 'Enero'], ['2', 'Febrero'], ['3', 'Marzo'], ['4', 'Abril'],
@@ -29,7 +29,7 @@ function populatePeriods(select, frequency, includeAll) {
 	if (frequency === 'bimensual') options.push(...bimonthOptions);
 	if (frequency === 'trimestral') options.push(...quarterOptions);
 	if (frequency === 'semestral') options.push(...semesterOptions);
-	if (frequency === 'anual' && !includeAll) options.push(['0', 'Ejercicio fiscal']);
+	if (frequency === 'anual') options.push(['0', 'Ejercicio fiscal']);
 
 	options.forEach(([value, label]) => {
 		const option = document.createElement('option');
@@ -41,18 +41,19 @@ function populatePeriods(select, frequency, includeAll) {
 
 filterFrequency?.addEventListener('change', () => {
 	populatePeriods(filterPeriod, filterFrequency.value, true);
+	filterForm?.requestSubmit();
 });
-
-function syncGenerationPeriod() {
-	if (!configurationForm || !generationFrequency || !generationYear || !generationPeriod) return;
-	configurationForm.querySelector('[data-config-generation="periodicidad"]').value = generationFrequency.value;
-	configurationForm.querySelector('[data-config-generation="anio"]').value = generationYear.value;
-	configurationForm.querySelector('[data-config-generation="periodo_numero"]').value = generationPeriod.value;
-}
 
 generationFrequency?.addEventListener('change', () => {
 	populatePeriods(generationPeriod, generationFrequency.value, false);
-	syncGenerationPeriod();
 });
-generationYear?.addEventListener('input', syncGenerationPeriod);
-generationPeriod?.addEventListener('change', syncGenerationPeriod);
+
+filterForm?.querySelectorAll('select:not([data-filter-periodicity])').forEach((select) => {
+	select.addEventListener('change', () => filterForm.requestSubmit());
+});
+
+let searchTimeout;
+liveSearch?.addEventListener('input', () => {
+	window.clearTimeout(searchTimeout);
+	searchTimeout = window.setTimeout(() => filterForm?.requestSubmit(), 300);
+});

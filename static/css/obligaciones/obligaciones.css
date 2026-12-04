@@ -1,19 +1,14 @@
 .workspace--obligaciones .eyebrow { color: #a74e3d; }
 .obligation-admin-link { color: var(--forest); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.obligation-toolbar { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, .7fr); gap: 14px; align-items: stretch; margin-bottom: 18px; }
-.obligation-filter, .obligation-generate, .obligation-config, .obligation-results { border: 1px solid var(--line); background: var(--surface); }
-.obligation-filter { display: grid; grid-template-columns: repeat(5, minmax(100px, 1fr)) auto; gap: 10px; align-items: end; padding: 15px; }
+.obligation-heading-actions { display: flex; align-items: center; gap: 8px; }
+.obligation-toolbar { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; margin-bottom: 18px; }
+.obligation-filter, .obligation-config, .obligation-results { border: 1px solid var(--line); background: var(--surface); }
+.obligation-filter { display: grid; grid-template-columns: minmax(210px, 1.7fr) repeat(5, minmax(105px, 1fr)); gap: 10px; align-items: end; padding: 12px; }
 .obligation-filter label, .obligation-client-picker label, .obligation-start-date { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.obligation-filter input, .obligation-filter select, .obligation-client-picker select, .obligation-start-date input, .obligation-actions select, .obligation-actions input { min-width: 0; height: 37px; padding: 0 9px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
-.obligation-generate { display: grid; align-content: start; gap: 12px; padding: 15px; }
-.obligation-generate-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.obligation-generate-fields label { display: grid; min-width: 0; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 700; }
-.obligation-generate-fields label:last-child { grid-column: 1 / -1; }
-.obligation-generate-fields input, .obligation-generate-fields select { min-width: 0; height: 36px; padding: 0 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
-.obligation-generate-action { display: grid; gap: 5px; }
-.obligation-generate-action strong { font: 700 14px var(--font-display); }
-.obligation-generate-action .obligation-button { justify-self: start; }
-.obligation-generate span, .obligation-type-option small, .obligation-table td small { color: var(--muted); font-size: 12px; }
+.obligation-filter input, .obligation-filter select, .obligation-client-picker select, .obligation-start-date input, .obligation-actions select, .obligation-actions input { box-sizing: border-box; width: 100%; min-width: 0; height: 37px; padding: 0 9px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.obligation-filter-help { grid-column: 1 / -1; }
+.obligation-filter-help { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.obligation-type-option small, .obligation-table td small { color: var(--muted); font-size: 12px; }
 .obligation-button { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); cursor: pointer; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .obligation-button--quiet { background: #fff; color: var(--ink); }
 .obligation-button--primary { border-color: var(--forest); background: var(--forest); color: #fff; }
@@ -53,5 +48,5 @@
 .obligation-pagination { display: flex; justify-content: center; align-items: center; gap: 18px; padding: 14px; color: var(--muted); font-size: 12px; }
 .obligation-pagination a { color: var(--forest); font-weight: 700; }
 .obligation-settings-trigger { display: inline-flex; align-items: center; gap: 8px; }
-@media (max-width: 1080px) { .obligation-toolbar { grid-template-columns: 1fr; } .obligation-filter { grid-template-columns: repeat(3, minmax(100px, 1fr)); } .obligation-type-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 680px) { .obligation-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .obligation-filter .obligation-button { grid-column: 1 / -1; } .obligation-section-heading { align-items: flex-start; flex-direction: column; gap: 7px; } .obligation-client-picker { align-items: stretch; flex-direction: column; } .obligation-client-picker select { width: 100%; } .obligation-type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .obligation-generate .obligation-button { width: 100%; } .obligation-results-heading { align-items: flex-start; } .obligation-settings-trigger { align-self: flex-start; } }
+@media (max-width: 1080px) { .obligation-filter { grid-template-columns: repeat(3, minmax(0, 1fr)); } .obligation-filter-search { grid-column: 1 / -1; } .obligation-type-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .obligation-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .obligation-section-heading { align-items: flex-start; flex-direction: column; gap: 7px; } .obligation-client-picker { align-items: stretch; flex-direction: column; } .obligation-client-picker select { width: 100%; } .obligation-type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .obligation-heading-actions { align-items: stretch; flex-direction: column; } .obligation-results-heading { align-items: flex-start; } .obligation-settings-trigger { align-self: flex-start; } }

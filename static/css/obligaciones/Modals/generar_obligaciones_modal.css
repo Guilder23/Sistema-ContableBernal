@@ -1,0 +1,23 @@
+.obligation-generation-modal[hidden] { display: none; }
+.obligation-generation-modal:not([hidden]) { position: fixed; inset: 0; z-index: 61; display: grid; place-items: center; padding: 16px; }
+.obligation-generation-modal__backdrop { position: absolute; inset: 0; background: rgb(28 26 23 / 58%); }
+.obligation-generation-modal__panel { position: relative; width: min(100%, 560px); max-height: 92vh; overflow-y: auto; border: 1px solid var(--line); border-top: 3px solid var(--forest); border-radius: 7px; background: var(--surface); box-shadow: 0 20px 70px rgb(34 25 21 / 24%); }
+.obligation-generation-modal__header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 20px 12px; }
+.obligation-generation-modal__header h2 { margin: 3px 0 0; font: 700 20px var(--font-display); }
+.obligation-generation-modal__close { min-height: 36px; padding: 0 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; font-size: 12px; font-weight: 700; }
+.obligation-generation-form { display: grid; gap: 16px; padding: 0 20px 20px; }
+.obligation-generation-form > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.obligation-generation-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.obligation-generation-fields label { display: grid; min-width: 0; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.obligation-generation-fields label:last-child { grid-column: 1 / -1; }
+.obligation-generation-fields input, .obligation-generation-fields select { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.obligation-generation-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+@media (max-width: 560px) {
+	.obligation-generation-modal:not([hidden]) { padding: 8px; }
+	.obligation-generation-modal__header { padding: 14px 14px 10px; }
+	.obligation-generation-form { padding: 0 14px 14px; }
+	.obligation-generation-fields { grid-template-columns: 1fr; }
+	.obligation-generation-fields label:last-child { grid-column: auto; }
+	.obligation-generation-actions { flex-direction: column-reverse; }
+	.obligation-generation-actions .obligation-button { width: 100%; }
+}
