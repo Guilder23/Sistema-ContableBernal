@@ -20,28 +20,15 @@ from apps.historial.models import EntradaHistorial
 from apps.historial.services import registrar_historial
 from apps.tareas.models import Tarea
 
-from .models import ConfiguracionCliente, DiaNoLaborable, Obligacion, TipoObligacion
-from .services import generar_obligaciones
-
-
-MESES = (
-    (1, 'Enero'), (2, 'Febrero'), (3, 'Marzo'), (4, 'Abril'),
-    (5, 'Mayo'), (6, 'Junio'), (7, 'Julio'), (8, 'Agosto'),
-    (9, 'Septiembre'), (10, 'Octubre'), (11, 'Noviembre'), (12, 'Diciembre'),
+from .models import (
+	PERIODOS_POR_PERIODICIDAD,
+	MESES,
+	ConfiguracionCliente,
+	DiaNoLaborable,
+	Obligacion,
+	TipoObligacion,
 )
-
-PERIODOS_POR_PERIODICIDAD = {
-    TipoObligacion.Periodicidad.MENSUAL: MESES,
-    TipoObligacion.Periodicidad.BIMENSUAL: (
-        (1, 'Enero-Febrero'), (2, 'Marzo-Abril'), (3, 'Mayo-Junio'),
-        (4, 'Julio-Agosto'), (5, 'Septiembre-Octubre'), (6, 'Noviembre-Diciembre'),
-    ),
-    TipoObligacion.Periodicidad.TRIMESTRAL: (
-        (1, 'Primer trimestre'), (2, 'Segundo trimestre'),
-        (3, 'Tercer trimestre'), (4, 'Cuarto trimestre'),
-    ),
-    TipoObligacion.Periodicidad.SEMESTRAL: ((1, 'Primer semestre'), (2, 'Segundo semestre')),
-}
+from .services import generar_obligaciones
 
 
 def _redirigir_cliente(cliente_id, volver=''):

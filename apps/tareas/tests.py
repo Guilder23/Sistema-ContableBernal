@@ -139,6 +139,38 @@ class TareasIntegracionTests(TestCase):
 		self.assertContains(respuesta, 'data-open-task-modal')
 		self.assertNotContains(respuesta, 'data-task-assignment-form')
 
+	def test_pantalla_filtra_por_tipo_anio_frecuencia_y_periodo(self):
+		tipo_anual = TipoObligacion.objects.create(
+			codigo='anual-tareas',
+			nombre='Declaración anual de tareas',
+			periodicidad=TipoObligacion.Periodicidad.ANUAL,
+		)
+		obligacion_anual = self.crear_obligacion(
+			'Empresa tareas', tipo=tipo_anual, mes=1, anio=2025,
+		)
+		tarea_anual = Tarea.objects.create(obligacion=obligacion_anual)
+		self.client.force_login(self.admin)
+
+		respuesta = self.client.get(reverse('tareas:index'), {
+			'tipo': self.tipo.pk,
+			'anio': '2026',
+			'frecuencia': TipoObligacion.Periodicidad.MENSUAL,
+			'periodo_numero': '9',
+		})
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertEqual(list(respuesta.context['tareas']), [self.tarea])
+		self.assertEqual(respuesta.context['anios_disponibles'], [2026, 2025])
+		self.assertIn((9, 'Septiembre'), respuesta.context['periodo_options'])
+
+		respuesta = self.client.get(reverse('tareas:index'), {
+			'tipo': tipo_anual.pk,
+			'anio': '2025',
+			'frecuencia': TipoObligacion.Periodicidad.ANUAL,
+			'periodo_numero': '0',
+		})
+		self.assertEqual(list(respuesta.context['tareas']), [tarea_anual])
+		self.assertIn((0, 'Ejercicio fiscal'), respuesta.context['periodo_options'])
+
 	def test_gestor_ve_formulario_de_asignacion_en_el_modal(self):
 		self.client.force_login(self.admin)
 		respuesta = self.client.get(reverse('tareas:index'))

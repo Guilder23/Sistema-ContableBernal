@@ -54,6 +54,26 @@ class TipoObligacion(models.Model):
 		return self.nombre
 
 
+MESES = (
+	(1, 'Enero'), (2, 'Febrero'), (3, 'Marzo'), (4, 'Abril'),
+	(5, 'Mayo'), (6, 'Junio'), (7, 'Julio'), (8, 'Agosto'),
+	(9, 'Septiembre'), (10, 'Octubre'), (11, 'Noviembre'), (12, 'Diciembre'),
+)
+
+PERIODOS_POR_PERIODICIDAD = {
+	TipoObligacion.Periodicidad.MENSUAL: MESES,
+	TipoObligacion.Periodicidad.BIMENSUAL: (
+		(1, 'Enero-Febrero'), (2, 'Marzo-Abril'), (3, 'Mayo-Junio'),
+		(4, 'Julio-Agosto'), (5, 'Septiembre-Octubre'), (6, 'Noviembre-Diciembre'),
+	),
+	TipoObligacion.Periodicidad.TRIMESTRAL: (
+		(1, 'Primer trimestre'), (2, 'Segundo trimestre'),
+		(3, 'Tercer trimestre'), (4, 'Cuarto trimestre'),
+	),
+	TipoObligacion.Periodicidad.SEMESTRAL: ((1, 'Primer semestre'), (2, 'Segundo semestre')),
+}
+
+
 class ConfiguracionCliente(models.Model):
 	cliente = models.ForeignKey('clientes.Cliente', on_delete=models.CASCADE, related_name='configuraciones_obligaciones')
 	tipo = models.ForeignKey(TipoObligacion, on_delete=models.PROTECT, related_name='configuraciones_clientes')

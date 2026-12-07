@@ -19,7 +19,11 @@ from apps.clientes.permissions import puede_gestionar_clientes
 from apps.historial.models import EntradaHistorial
 from apps.historial.services import registrar_historial
 from apps.notificaciones.models import Notificacion
-from apps.obligaciones.models import Obligacion, TipoObligacion
+from apps.obligaciones.models import (
+    PERIODOS_POR_PERIODICIDAD,
+    Obligacion,
+    TipoObligacion,
+)
 from apps.usuarios.models import PerfilUsuario
 
 from .models import Tarea
@@ -49,12 +53,44 @@ def _volver(request):
 @login_required
 def index(request):
     puede_gestionar = puede_gestionar_clientes(request.user)
-    tareas = _tareas_visibles(request.user)
+    tareas_base = _tareas_visibles(request.user)
+    tareas = tareas_base
     busqueda = request.GET.get('q', '').strip()
     estado = request.GET.get('estado', '')
     prioridad = request.GET.get('prioridad', '')
-    frecuencia = request.GET.get('frecuencia', '')
+    frecuencia = request.GET.get('frecuencia', request.GET.get('periodicidad', ''))
     responsable = request.GET.get('responsable', '')
+
+    periodicidades_validas = {valor for valor, _ in TipoObligacion.Periodicidad.choices}
+    if frecuencia not in periodicidades_validas:
+        frecuencia = ''
+
+    anio = ''
+    try:
+        if request.GET.get('anio', '').strip():
+            anio = int(request.GET['anio'])
+        if anio and not 2000 <= anio <= 2200:
+            raise ValueError
+    except (TypeError, ValueError):
+        anio = ''
+
+    periodo_numero = ''
+    try:
+        periodo_raw = request.GET.get('periodo_numero', '').strip()
+        if periodo_raw:
+            periodo_numero = int(periodo_raw)
+    except (TypeError, ValueError):
+        periodo_numero = ''
+    periodos_validos = PERIODOS_POR_PERIODICIDAD.get(frecuencia, ())
+    maximo_periodos = len(periodos_validos)
+    if frecuencia == TipoObligacion.Periodicidad.ANUAL:
+        if periodo_numero != '' and periodo_numero != 0:
+            periodo_numero = ''
+    elif maximo_periodos:
+        if periodo_numero != '' and not 1 <= periodo_numero <= maximo_periodos:
+            periodo_numero = ''
+    else:
+        periodo_numero = ''
 
     if busqueda:
         tareas = tareas.filter(
@@ -69,6 +105,13 @@ def index(request):
         tareas = tareas.filter(prioridad=prioridad)
     if frecuencia in {valor for valor, _ in TipoObligacion.Periodicidad.choices}:
         tareas = tareas.filter(obligacion__tipo__periodicidad=frecuencia)
+    tipo_filtro = request.GET.get('tipo', '')
+    if tipo_filtro.isdigit():
+        tareas = tareas.filter(obligacion__tipo_id=int(tipo_filtro))
+    if anio:
+        tareas = tareas.filter(obligacion__anio=anio)
+    if periodo_numero != '':
+        tareas = tareas.filter(obligacion__periodo_numero=periodo_numero)
     if puede_gestionar and responsable == 'mine':
         tareas = tareas.filter(responsable=request.user)
     elif puede_gestionar and responsable == 'sin_asignar':
@@ -81,6 +124,14 @@ def index(request):
     pagina = Paginator(tareas, 30).get_page(request.GET.get('pagina'))
     hoy = timezone.localdate()
     usuarios = get_user_model().objects.filter(is_active=True).order_by('first_name', 'last_name', 'username') if puede_gestionar else ()
+    anios_disponibles = set(tareas_base.values_list('obligacion__anio', flat=True))
+    if anio:
+        anios_disponibles.add(anio)
+    periodo_options = (('', 'Todos'),)
+    if frecuencia == TipoObligacion.Periodicidad.ANUAL:
+        periodo_options += ((0, 'Ejercicio fiscal'),)
+    elif frecuencia in PERIODOS_POR_PERIODICIDAD:
+        periodo_options += PERIODOS_POR_PERIODICIDAD[frecuencia]
 
     return render(request, 'tareas/tareas.html', {
         'tareas': pagina.object_list,
@@ -90,10 +141,18 @@ def index(request):
         'estado_filtro': estado,
         'prioridad_filtro': prioridad,
         'frecuencia_filtro': frecuencia,
+        'tipo_filtro': tipo_filtro,
+        'anio': anio,
+        'periodo_numero': periodo_numero,
         'responsable_filtro': responsable,
         'estados': Obligacion.Estado.choices,
         'prioridades': Tarea.Prioridad.choices,
         'frecuencias': TipoObligacion.Periodicidad.choices,
+        'tipos_filtro': TipoObligacion.objects.filter(
+            Q(activa=True) | Q(obligaciones__tarea__isnull=False)
+        ).distinct().order_by('nombre'),
+        'anios_disponibles': sorted(anios_disponibles, reverse=True),
+        'periodo_options': periodo_options,
         'usuarios': usuarios,
         'puede_gestionar': puede_gestionar,
         'total_tareas': tareas.count(),
