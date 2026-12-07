@@ -23,7 +23,6 @@ SECRET_KEY = config(
     default='dev-only-change-this-secret-key-before-deploying-9f7b1c3e5a2d8h6k4m0p',
 )
 DEBUG = config('DEBUG', default=True, cast=bool)
-RENDER_PURGE_CLIENT_DATA_ONCE = config('RENDER_PURGE_CLIENT_DATA_ONCE', default=False, cast=bool)
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv())
 render_hostname = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
 if render_hostname and render_hostname not in ALLOWED_HOSTS and '*' not in ALLOWED_HOSTS:

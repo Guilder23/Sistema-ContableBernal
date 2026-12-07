@@ -14,9 +14,6 @@ python manage.py collectstatic --no-input
 echo "==== Ejecutando migraciones ===="
 python manage.py migrate --noinput
 
-echo "==== Limpiando datos operativos una sola vez (solo Render) ===="
-python manage.py purge_render_operational_data_once
-
 echo "==== Configurando administrador inicial ===="
 python manage.py crear_admin
 
