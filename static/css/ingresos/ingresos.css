@@ -18,6 +18,23 @@
 .income-status--cancelado { background: #f8e8e5; color: #9a4035; }
 .income-pay-button { min-height: 32px; padding: 0 10px; font-size: 12px; }
 .income-paid-label { color: #286440; font-size: 12px; font-weight: 650; }
+.income-row-actions { display: flex; align-items: center; gap: 8px; }
+.income-history-button { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 34px; min-height: 32px; padding: 0 6px; border: 1px solid #d6e0e8; border-radius: 5px; background: #f5f8fa; color: #345b79; cursor: pointer; }
+.income-history-button:hover { border-color: #9fb3c5; background: #eaf1f6; }
+.income-history-button:disabled, .income-history-button:disabled:hover { border-color: #e1e5e8; background: #f5f6f7; color: #a0a9ae; cursor: not-allowed; }
+.income-history-button .icon { width: 17px; height: 17px; }
+.income-history-button span { font-size: 10px; font-weight: 700; }
+.income-history-modal .income-modal__panel { width: min(520px, 100%); }
+.income-history-modal__context { margin: 7px 0 0; color: #69756f; font-size: 12px; }
+.income-history-modal__body { padding: 14px 22px 22px; }
+.income-history-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.income-history-list li { padding: 12px 14px; border: 1px solid #e5eae6; border-radius: 6px; background: #f9fbfa; }
+.income-history-list__summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.income-history-list__summary time { color: #69756f; font-size: 12px; }
+.income-history-list__summary strong { color: #244235; font-size: 14px; }
+.income-history-list li p { margin: 7px 0 0; color: #69756f; font-size: 12px; }
+.income-history-list li p strong { color: #43534c; }
+.income-history-list li .income-history-list__comment { padding-top: 7px; border-top: 1px solid #e8ede9; color: #53635b; line-height: 1.5; }
 .income-pagination { margin-top: 16px; }
 @media (max-width: 1000px) {
 	.income-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -30,6 +47,7 @@
 	.income-kpis article strong { font-size: 18px; }
 	.income-toolbar .clients-filter { grid-template-columns: 1fr 1fr; }
 	.income-toolbar .client-search { grid-column: 1 / -1; }
+	.income-history-modal__body { padding: 12px 16px 16px; }
 }
 @media (max-width: 380px) {
 	.income-kpis { grid-template-columns: 1fr; }

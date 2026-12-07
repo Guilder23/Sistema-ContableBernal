@@ -350,8 +350,8 @@ class AmortizacionCobrosTests(TestCase):
 		self.assertContains(ficha, 'Bs 100,00')
 		self.assertContains(ficha, 'Bs 40,00')
 		self.assertContains(ficha, 'Bs 60,00')
-		self.assertContains(ficha, '08/10/2026')
-		self.assertContains(ficha, 'admin_ingresos')
+		self.assertNotContains(ficha, 'data-open-payment-history')
+		self.assertNotContains(ficha, 'Historial de amortizaciones')
 
 	def test_crea_cobro_desde_la_ficha_y_lo_muestra_al_volver(self):
 		url_ficha = reverse('clientes:detalle', args=[self.cliente.pk])

@@ -1,0 +1,46 @@
+{% load static %}
+<button
+  class="income-history-button"
+  type="button"
+  {% if cobro.pagos.all %}
+  title="Ver historial de amortizaciones"
+  aria-label="Ver historial de amortizaciones de {{ cobro.cliente.nombre }}: {{ cobro.concepto }} ({{ cobro.pagos.all|length }} pagos)"
+  data-open-payment-history
+  data-payment-history-id="{{ cobro.pk }}"
+  data-payment-history-title="{{ cobro.cliente.nombre }} · {{ cobro.concepto }}"
+  {% else %}
+  title="No hay amortizaciones registradas"
+  aria-label="Historial de amortizaciones: sin pagos registrados"
+  disabled
+  {% endif %}
+>
+  <svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#payment-history"></use></svg>
+  <span aria-hidden="true">{{ cobro.pagos.all|length }}</span>
+</button>
+{% if cobro.pagos.all %}
+<template id="payment-history-{{ cobro.pk }}">
+  <ul class="income-history-list">
+    {% for pago in cobro.pagos.all %}
+    <li>
+      <div class="income-history-list__summary">
+        <time datetime="{{ pago.fecha_pago|date:'Y-m-d' }}">{{ pago.fecha_pago|date:'d/m/Y' }}</time>
+        <strong>Bs {{ pago.monto|floatformat:2 }}</strong>
+      </div>
+      <p>Registrado por:
+        <strong>
+          {% if pago.registrado_por %}
+          {{ pago.registrado_por.get_full_name|default:pago.registrado_por.username }}
+          {% else %}
+          Usuario no disponible
+          {% endif %}
+        </strong>
+      </p>
+      <p class="income-history-list__receipt"><strong>Número de recibo:</strong> {{ pago.numero_recibo|default:'—' }}</p>
+      {% if pago.observaciones %}
+      <p class="income-history-list__comment"><strong>Comentario:</strong> {{ pago.observaciones|linebreaksbr }}</p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</template>
+{% endif %}

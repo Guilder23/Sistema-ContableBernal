@@ -556,7 +556,6 @@
               <td>
                 <strong>{{ cobro.concepto }}</strong>
                 <small style="display:block; color:#65746b;">{{ cobro.get_periodo_tipo_display }} {{ cobro.anio }}</small>
-                {% include 'honorarios/partials/historial_amortizaciones.html' with cobro=cobro %}
               </td>
               <td>Bs {{ cobro.monto_total|floatformat:2 }}</td>
               <td>Bs {{ cobro.monto_pagado|floatformat:2 }}</td>
@@ -607,7 +606,6 @@
               <td>
                 <strong>{{ cobro.concepto }}</strong>
                 <small style="display:block; color:#65746b;">{{ cobro.get_periodo_tipo_display }} {{ cobro.anio }}</small>
-                {% include 'honorarios/partials/historial_amortizaciones.html' with cobro=cobro %}
               </td>
               <td>Bs {{ cobro.monto_total|floatformat:2 }}</td>
               <td>Bs {{ cobro.monto_pagado|floatformat:2 }}</td>

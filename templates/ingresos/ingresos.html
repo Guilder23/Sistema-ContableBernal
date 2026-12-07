@@ -32,16 +32,19 @@
 <section class="clients-table-wrap surface income-table-wrap" aria-label="Cuentas por cobrar">
   <div class="clients-table-heading"><h2>Cuentas por cobrar</h2><span>Los cobros recurrentes se generan por cliente y período desde Honorarios.</span></div>
   <div class="clients-table-scroll"><table class="clients-table income-table">
-    <thead><tr><th>Cliente</th><th>Concepto / período</th><th>Total</th><th>Amortizado</th><th>Saldo</th><th>Estado</th><th>Acción</th></tr></thead>
+    <thead><tr><th>Cliente</th><th>Concepto / período</th><th>Total</th><th>Amortizado</th><th>Saldo</th><th>Estado</th><th>Acciones</th></tr></thead>
     <tbody>{% for cobro in cobros %}
       <tr{% if cobro.tipo_ingreso == 'extraordinario' %} class="cobro-row--extraordinario"{% endif %}>
         <td><strong>{{ cobro.cliente.nombre }}</strong>{% if cobro.cliente.razon_social %}<small class="income-subline">{{ cobro.cliente.razon_social }}</small>{% endif %}</td>
-        <td>{% if cobro.obligaciones.all %}<strong>{% for obligacion in cobro.obligaciones.all %}{{ obligacion.tipo.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong><small class="income-subline">{{ cobro.concepto }}</small>{% else %}{{ cobro.concepto }}{% endif %}<small class="income-subline">{{ cobro.get_periodo_tipo_display }} · {{ cobro.anio }}{% if cobro.periodo_numero %} / {{ cobro.periodo_numero }}{% endif %}</small>{% include 'honorarios/partials/historial_amortizaciones.html' with cobro=cobro %}</td>
+        <td>{% if cobro.obligaciones.all %}<strong>{% for obligacion in cobro.obligaciones.all %}{{ obligacion.tipo.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong><small class="income-subline">{{ cobro.concepto }}</small>{% else %}{{ cobro.concepto }}{% endif %}<small class="income-subline">{{ cobro.get_periodo_tipo_display }} · {{ cobro.anio }}{% if cobro.periodo_numero %} / {{ cobro.periodo_numero }}{% endif %}</small></td>
         <td>Bs {{ cobro.monto_total|floatformat:2 }}</td>
         <td>Bs {{ cobro.monto_pagado|floatformat:2 }}</td>
         <td><strong>Bs {{ cobro.saldo_pendiente|floatformat:2 }}</strong></td>
         <td><span class="income-status income-status--{{ cobro.estado }}">{{ cobro.get_estado_display }}</span></td>
-        <td>{% if cobro.estado == 'cancelado' %}<span class="client-muted">Anulado</span>{% elif puede_gestionar and cobro.saldo_pendiente > 0 %}<button class="button button--primary income-pay-button" type="button" data-open-modal="modal-registrar-pago" data-cobro-id="{{ cobro.pk }}" data-cliente="{{ cobro.cliente.nombre }}" data-concepto="{{ cobro.concepto }}" data-saldo="{{ cobro.saldo_pendiente }}">Amortizar</button>{% elif cobro.saldo_pendiente <= 0 %}<span class="income-paid-label">Saldado</span>{% else %}<span class="client-muted">Solo lectura</span>{% endif %}</td>
+        <td><div class="income-row-actions">
+          {% if cobro.estado == 'cancelado' %}<span class="client-muted">Anulado</span>{% elif puede_gestionar and cobro.saldo_pendiente > 0 %}<button class="button button--primary income-pay-button" type="button" data-open-modal="modal-registrar-pago" data-cobro-id="{{ cobro.pk }}" data-cliente="{{ cobro.cliente.nombre }}" data-concepto="{{ cobro.concepto }}" data-saldo="{{ cobro.saldo_pendiente }}">Amortizar</button>{% elif cobro.saldo_pendiente <= 0 %}<span class="income-paid-label">Saldado</span>{% else %}<span class="client-muted">Solo lectura</span>{% endif %}
+          {% include 'ingresos/partials/historial_amortizaciones.html' with cobro=cobro %}
+        </div></td>
       </tr>
     {% empty %}<tr><td colspan="7" class="clients-empty">No hay cobros para los filtros seleccionados.</td></tr>{% endfor %}</tbody>
   </table></div>
@@ -73,6 +76,7 @@
 {% if puede_gestionar %}
 {% include 'ingresos/modals/registrar_pago.html' %}
 {% endif %}
+{% include 'ingresos/modals/historial_amortizaciones.html' %}
 {% endblock %}
 {% block page_js %}
 <script defer src="{% static 'js/ingresos/ingresos.js' %}"></script>
