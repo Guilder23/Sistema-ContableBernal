@@ -11,6 +11,7 @@
 .obligation-button { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); cursor: pointer; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .obligation-button--quiet { background: #fff; color: var(--ink); }
 .obligation-button--primary { border-color: var(--forest); background: var(--forest); color: #fff; }
+.obligation-button--danger { border-color: #e5c4bd; background: #fff7f5; color: #a33d32; }
 .obligation-button:hover { filter: brightness(.96); }
 .obligation-results-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
 .obligation-results-heading h2 { margin: 3px 0 0; font: 700 17px var(--font-display); }
@@ -25,6 +26,21 @@
 .obligation-actions { min-width: 235px; }
 .obligation-actions form { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .obligation-actions .obligation-button { min-height: 32px; padding: 0 8px; }
+.obligation-delete-button { display: inline-grid; place-items: center; width: 31px; height: 31px; margin-left: 6px; padding: 0; border: 1px solid #e5c4bd; border-radius: 4px; background: #fff7f5; color: #a33d32; cursor: pointer; vertical-align: middle; }
+.obligation-delete-button .icon { width: 16px; height: 16px; }
+.obligation-delete-button:hover { border-color: #ba4c40; background: #f9e9e6; }
+.obligation-delete-modal[hidden] { display: none !important; }
+.obligation-delete-modal:not([hidden]) { position: fixed; z-index: 65; inset: 0; display: grid; place-items: center; padding: 16px; }
+.obligation-delete-modal__backdrop { position: absolute; inset: 0; background: rgb(28 26 23 / 58%); }
+.obligation-delete-modal__panel { position: relative; width: min(100%, 460px); border: 1px solid var(--line); border-top: 3px solid #b2362d; border-radius: 7px; background: var(--surface); box-shadow: 0 20px 70px rgb(34 25 21 / 24%); }
+.obligation-delete-modal__panel > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 20px 12px; }
+.obligation-delete-modal__panel h2 { margin: 3px 0 0; font: 700 20px var(--font-display); }
+.obligation-delete-modal__content { display: grid; gap: 12px; padding: 8px 20px 20px; }
+.obligation-delete-modal__content p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.obligation-delete-modal__content strong { color: var(--ink); }
+.obligation-delete-modal__content footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.obligation-delete-modal__content .obligation-button--danger { border-color: #b2362d; background: #b2362d; color: #fff; }
+.obligation-delete-modal__content .obligation-button--danger:hover { background: #922b24; }
 .obligation-actions select { height: 32px; }
 .obligation-status { display: inline-block; padding: 4px 7px; background: #f3eee7; color: #685648; font-size: 11px; font-weight: 700; }
 .obligation-status--en_proceso { background: #eaf1f5; color: #315d70; }
@@ -36,4 +52,4 @@
 .obligation-pagination { display: flex; justify-content: center; align-items: center; gap: 18px; padding: 14px; color: var(--muted); font-size: 12px; }
 .obligation-pagination a { color: var(--forest); font-weight: 700; }
 @media (max-width: 1080px) { .obligation-filter { grid-template-columns: repeat(3, minmax(0, 1fr)); } .obligation-filter-search { grid-column: 1 / -1; } }
-@media (max-width: 680px) { .obligation-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .obligation-heading-actions { align-items: stretch; flex-direction: column; } .obligation-results-heading { align-items: flex-start; } }
+@media (max-width: 680px) { .obligation-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .obligation-heading-actions { align-items: stretch; flex-direction: column; } .obligation-results-heading { align-items: flex-start; } .obligation-delete-modal__panel > header { padding: 14px 14px 10px; } .obligation-delete-modal__content { padding: 8px 14px 14px; } .obligation-delete-modal__content footer { flex-direction: column-reverse; } .obligation-delete-modal__content footer .obligation-button { width: 100%; } }

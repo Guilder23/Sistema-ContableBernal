@@ -8,11 +8,15 @@
 		</header>
 		<form method="post" action="{% url 'obligaciones:generar' %}" class="obligation-generation-form">
 			{% csrf_token %}
-			<p>Selecciona el período. Se generarán las obligaciones activas configuradas en las cuentas de los clientes; las que ya existen se omitirán.</p>
+			<p>Elige la frecuencia y el período. Puedes generar obligaciones para todos los clientes activos o para uno solo; las que ya existen se omitirán.</p>
 			<div class="obligation-generation-fields">
-				<label><span>Frecuencia</span><select name="periodicidad" data-generation-frequency>{% for value, label in periodicidades %}<option value="{{ value }}" {% if generacion_periodicidad == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+				<label><span>Frecuencia</span><select name="periodicidad" data-generation-frequency required>{% for value, label in periodicidades %}<option value="{{ value }}" {% if generacion_periodicidad == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 				<label><span>Año</span><input type="number" name="anio" min="2000" max="2200" value="{{ generacion_anio }}" required></label>
-				<label><span>Período</span><select name="periodo_numero" data-generation-period>{% for value, label in generacion_periodos %}<option value="{{ value }}" {% if generacion_numero == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+				<label><span>Período</span><select name="periodo_numero" data-generation-period required>{% for value, label in generacion_periodos %}<option value="{{ value }}" {% if generacion_numero == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+				<label><span>Generar para</span><select name="alcance" data-generation-scope required><option value="todos">Todos los clientes</option><option value="cliente">Un cliente</option></select></label>
+				<div data-generation-client hidden>
+					<label><span>Cliente</span><select name="cliente_id" disabled><option value="">Selecciona un cliente</option>{% for cliente in clientes_generacion %}<option value="{{ cliente.pk }}">{{ cliente.nombre }}{% if cliente.nit %} · NIT {{ cliente.nit }}{% endif %}</option>{% endfor %}</select></label>
+				</div>
 			</div>
 			<footer class="obligation-generation-actions">
 				<button class="obligation-button obligation-button--quiet" type="button" data-close-generation>Cancelar</button>

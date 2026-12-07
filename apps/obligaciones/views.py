@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.text import slugify
 from urllib.parse import urlencode
 from django.views.decorators.http import require_POST
@@ -45,6 +46,17 @@ def _url_periodo_cliente(cliente_id, periodicidad, anio, numero, volver=''):
     if volver:
         return volver
     return f'{reverse("obligaciones:index")}?{urlencode({"config_cliente": cliente_id})}'
+
+
+def _redirigir_obligaciones(request):
+    volver = request.POST.get('volver', '').strip()
+    if volver and url_has_allowed_host_and_scheme(
+        volver,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(volver)
+    return redirect('obligaciones:index')
 
 
 
@@ -138,9 +150,13 @@ def index(request):
         'obligaciones': pagina.object_list,
         'page_obj': pagina,
         'query_string': query_params.urlencode(),
+        'volver': request.get_full_path(),
         'tipos_filtro': TipoObligacion.objects.filter(
             Q(activa=True) | Q(obligaciones__isnull=False)
         ).distinct().order_by('nombre'),
+        'clientes_generacion': Cliente.objects.filter(
+            estado=Cliente.Estado.ACTIVO,
+        ).order_by('nombre'),
         'periodicidades': TipoObligacion.Periodicidad.choices,
         'estados': Obligacion.Estado.choices,
         'anios_disponibles': sorted(anios_disponibles, reverse=True),
@@ -322,6 +338,22 @@ def configurar_cliente(request):
 def generar(request):
     periodicidad = request.POST.get('periodicidad', '')
     periodicidades_validas = {valor for valor, _ in TipoObligacion.Periodicidad.choices}
+    alcance = request.POST.get('alcance', 'todos')
+    cliente = None
+    if alcance == 'cliente':
+        cliente_id = request.POST.get('cliente_id', '').strip()
+        if not cliente_id.isdigit():
+            messages.error(request, 'Selecciona un cliente para generar sus obligaciones.')
+            return redirect('obligaciones:index')
+        cliente = get_object_or_404(
+            Cliente,
+            pk=int(cliente_id),
+            estado=Cliente.Estado.ACTIVO,
+        )
+    elif alcance != 'todos':
+        messages.error(request, 'Selecciona si deseas generar para todos los clientes o para uno.')
+        return redirect('obligaciones:index')
+
     try:
         anio = int(request.POST.get('anio', ''))
         numero = int(request.POST.get('periodo_numero', '0'))
@@ -334,9 +366,17 @@ def generar(request):
         messages.error(request, 'Selecciona una periodicidad y un período válidos.')
         return redirect('obligaciones:index')
 
-    resultado = generar_obligaciones(periodicidad, anio, numero, usuario=request.user)
+    resultado = generar_obligaciones(
+        periodicidad,
+        anio,
+        numero,
+        cliente_id=cliente.pk if cliente else None,
+        usuario=request.user,
+    )
+    alcance_texto = f'para {cliente.nombre}' if cliente else 'para todos los clientes'
     texto = (
-        f"Se generaron {resultado['creadas']} obligaciones y {resultado['tareas_creadas']} tareas; "
+        f"Se generaron {resultado['creadas']} obligaciones y {resultado['tareas_creadas']} tareas "
+        f"{alcance_texto}; "
         f"{resultado['existentes']} obligaciones ya existían. Los honorarios se generan por separado."
     )
     if resultado['sin_vigencia']:
@@ -349,6 +389,39 @@ def generar(request):
     else:
         messages.success(request, texto)
     return redirect('obligaciones:index')
+
+
+@solo_gestores_clientes
+@require_POST
+@transaction.atomic
+def eliminar_obligacion(request, obligacion_id):
+    obligacion = get_object_or_404(
+        Obligacion.objects.select_related('cliente', 'tipo'),
+        pk=obligacion_id,
+    )
+    cliente = obligacion.cliente
+    tipo_nombre = obligacion.tipo.nombre
+    periodo = obligacion.periodo_etiqueta
+    tenia_cobro = obligacion.cobro_id is not None
+    obligacion.delete()
+
+    registrar_historial(
+        cliente=cliente,
+        usuario=request.user,
+        tipo_accion=EntradaHistorial.TipoAccion.OBLIGACION,
+        seccion=EntradaHistorial.Seccion.OBLIGACIONES,
+        referencia=tipo_nombre,
+        titulo=f'Obligación eliminada: {tipo_nombre}',
+        descripcion=f'{periodo} · Se eliminó también la tarea asociada.',
+    )
+    if tenia_cobro:
+        messages.warning(
+            request,
+            'Se eliminó la obligación y su tarea; el cobro asociado se conservó y quedó desvinculado.',
+        )
+    else:
+        messages.success(request, 'Se eliminó la obligación y su tarea asociada.')
+    return _redirigir_obligaciones(request)
 
 
 @solo_gestores_clientes

@@ -9,7 +9,7 @@
 .obligation-generation-form > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .obligation-generation-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .obligation-generation-fields label { display: grid; min-width: 0; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 700; }
-.obligation-generation-fields label:last-child { grid-column: 1 / -1; }
+.obligation-generation-fields > label:nth-child(3), .obligation-generation-fields > [data-generation-client] { grid-column: 1 / -1; }
 .obligation-generation-fields input, .obligation-generation-fields select { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
 .obligation-generation-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 @media (max-width: 560px) {
@@ -17,7 +17,7 @@
 	.obligation-generation-modal__header { padding: 14px 14px 10px; }
 	.obligation-generation-form { padding: 0 14px 14px; }
 	.obligation-generation-fields { grid-template-columns: 1fr; }
-	.obligation-generation-fields label:last-child { grid-column: auto; }
+	.obligation-generation-fields > label:nth-child(3), .obligation-generation-fields > [data-generation-client] { grid-column: auto; }
 	.obligation-generation-actions { flex-direction: column-reverse; }
 	.obligation-generation-actions .obligation-button { width: 100%; }
 }

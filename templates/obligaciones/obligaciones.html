@@ -25,7 +25,7 @@
 
 <section class="obligation-results" aria-labelledby="results-title">
 	<div class="obligation-results-heading"><div><p class="eyebrow">SEGUIMIENTO</p><h2 id="results-title">{{ total_periodo }} obligaciones · {{ pendientes_periodo }} pendientes · {{ vencidas_periodo }} vencidas</h2></div></div>
-	<div class="obligation-table-wrap"><table class="obligation-table"><thead><tr><th>Obligación</th><th>Cliente</th><th>Período</th><th>Vencimiento</th><th>Estado</th><th>Tarea</th></tr></thead><tbody>
+	<div class="obligation-table-wrap"><table class="obligation-table"><thead><tr><th>Obligación</th><th>Cliente</th><th>Período</th><th>Vencimiento</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
 	{% for obligacion in obligaciones %}
 		<tr>
 			<td><strong>{{ obligacion.tipo.nombre }}</strong><small>{{ obligacion.tipo.get_periodicidad_display }}</small></td>
@@ -33,11 +33,48 @@
 			<td>{{ obligacion.periodo_etiqueta }}</td>
 			<td>{% if obligacion.fecha_vencimiento %}<span class="{% if obligacion.vencida %}deadline-overdue{% endif %}">{{ obligacion.fecha_vencimiento|date:'d/m/Y' }}</span>{% else %}<span class="deadline-manual">Por definir</span>{% endif %}</td>
 			<td><span class="obligation-status obligation-status--{{ obligacion.estado }}{% if obligacion.vencida %} obligation-status--vencida{% endif %}">{% if obligacion.vencida %}Vencida{% else %}{{ obligacion.get_estado_display }}{% endif %}</span>{% if obligacion.completada_por %}<small>{{ obligacion.completada_por.get_full_name|default:obligacion.completada_por.username }}</small>{% endif %}</td>
-			<td class="obligation-actions">{% if puede_gestionar %}<a href="{% url 'tareas:index' %}?q={{ obligacion.cliente.nombre|urlencode }}">Abrir tarea</a>{% endif %}{% if puede_gestionar and not obligacion.fecha_vencimiento %}<form method="post" action="{% url 'obligaciones:actualizar_vencimiento' obligacion.pk %}">{% csrf_token %}<input type="date" name="fecha_vencimiento" aria-label="Vencimiento de {{ obligacion }}" required><button class="obligation-button obligation-button--quiet" type="submit">Fijar fecha</button></form>{% endif %}</td>
+			<td class="obligation-actions">
+				{% if puede_gestionar %}
+				<a href="{% url 'tareas:index' %}?q={{ obligacion.cliente.nombre|urlencode }}">Abrir tarea</a>
+				<button class="obligation-delete-button" type="button" title="Eliminar obligación" aria-label="Eliminar {{ obligacion.tipo.nombre }} {{ obligacion.periodo_etiqueta }} de {{ obligacion.cliente.nombre }}" aria-haspopup="dialog" aria-controls="obligation-delete-modal" aria-expanded="false" data-open-obligation-delete data-delete-url="{% url 'obligaciones:eliminar' obligacion.pk %}" data-delete-label="{{ obligacion.tipo.nombre }} · {{ obligacion.periodo_etiqueta }} · {{ obligacion.cliente.nombre }}">
+					<svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#trash"></use></svg>
+				</button>
+				{% endif %}
+				{% if puede_gestionar and not obligacion.fecha_vencimiento %}
+				<form method="post" action="{% url 'obligaciones:actualizar_vencimiento' obligacion.pk %}">
+					{% csrf_token %}
+					<input type="date" name="fecha_vencimiento" aria-label="Vencimiento de {{ obligacion }}" required>
+					<button class="obligation-button obligation-button--quiet" type="submit">Fijar fecha</button>
+				</form>
+				{% endif %}
+			</td>
 		</tr>
 	{% empty %}<tr><td colspan="6" class="obligation-empty">No hay obligaciones para este período. Configura clientes y genera el período para comenzar.</td></tr>{% endfor %}
 	</tbody></table></div>
 	{% if page_obj.has_other_pages %}<nav class="obligation-pagination" aria-label="Paginación">{% if page_obj.has_previous %}<a href="?{{ query_string }}&pagina={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{{ query_string }}&pagina={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
 </section>
+{% if puede_gestionar %}
+<section class="obligation-delete-modal" id="obligation-delete-modal" role="dialog" aria-modal="true" aria-labelledby="obligation-delete-title" hidden>
+	<div class="obligation-delete-modal__backdrop" data-close-obligation-delete></div>
+	<div class="obligation-delete-modal__panel">
+		<header>
+			<div><p class="eyebrow">CONFIRMAR ACCIÓN</p><h2 id="obligation-delete-title">Eliminar obligación</h2></div>
+			<button class="obligation-button obligation-button--quiet" type="button" data-close-obligation-delete>Cerrar</button>
+		</header>
+		<div class="obligation-delete-modal__content">
+			<p>¿Eliminar <strong data-delete-obligation-label></strong> y su tarea asociada?</p>
+			<p>Los cobros vinculados se conservarán.</p>
+			<form method="post" data-delete-obligation-form>
+				{% csrf_token %}
+				<input type="hidden" name="volver" value="{{ volver }}">
+				<footer>
+					<button class="obligation-button obligation-button--quiet" type="button" data-close-obligation-delete>Cancelar</button>
+					<button class="obligation-button obligation-button--danger" type="submit">Eliminar</button>
+				</footer>
+			</form>
+		</div>
+	</div>
+</section>
+{% endif %}
 {% endblock %}
 {% block page_js %}<script defer src="{% static 'js/obligaciones/obligaciones.js' %}"></script><script defer src="{% static 'js/obligaciones/Modals/generar_obligaciones_modal.js' %}"></script>{% endblock %}

@@ -411,10 +411,72 @@ class ObligacionesIntegracionTests(TestCase):
 		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
 		self.client.force_login(self.usuario)
 		respuesta = self.client.post(reverse('obligaciones:generar'), {
-			'periodicidad': 'mensual', 'anio': '2026', 'periodo_numero': '8',
+			'periodicidad': 'mensual', 'anio': '2026', 'periodo_numero': '8', 'alcance': 'todos',
 		})
 		self.assertEqual(respuesta.status_code, 302)
 		self.assertEqual(Obligacion.objects.filter(cliente=self.cliente, tipo=self.tipo).count(), 1)
+
+	def test_generar_view_permite_limitarse_a_un_cliente(self):
+		otro_cliente = Cliente.objects.create(
+			nombre='Empresa secundaria',
+			nit='987654-3',
+			actividad=Cliente.Actividad.COMERCIAL,
+		)
+		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
+		ConfiguracionCliente.objects.create(cliente=otro_cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
+		self.client.force_login(self.usuario)
+
+		respuesta = self.client.post(reverse('obligaciones:generar'), {
+			'periodicidad': 'mensual',
+			'anio': '2026',
+			'periodo_numero': '8',
+			'alcance': 'cliente',
+			'cliente_id': self.cliente.pk,
+		})
+
+		self.assertEqual(respuesta.status_code, 302)
+		self.assertEqual(respuesta['Location'], reverse('obligaciones:index'))
+		self.assertEqual(Obligacion.objects.filter(cliente=self.cliente).count(), 1)
+		self.assertFalse(Obligacion.objects.filter(cliente=otro_cliente).exists())
+		listado = self.client.get(respuesta['Location'])
+		self.assertContains(listado, 'Cliente integrado')
+
+	def test_eliminar_obligacion_tambien_elimina_tarea_y_conserva_cobro(self):
+		cobro = CobroHonorario.objects.create(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
+			anio=2026,
+			periodo_numero=8,
+			concepto='Honorario agosto',
+			monto_total='100.00',
+		)
+		obligacion = Obligacion.objects.create(
+			cliente=self.cliente,
+			tipo=self.tipo,
+			cobro=cobro,
+			anio=2026,
+			periodo_numero=8,
+			periodo_inicio=date(2026, 8, 1),
+			periodo_fin=date(2026, 8, 31),
+		)
+		tarea = Tarea.objects.create(obligacion=obligacion)
+		self.client.force_login(self.usuario)
+		listado = self.client.get(reverse('obligaciones:index'))
+		self.assertContains(listado, 'data-open-obligation-delete')
+		self.assertContains(listado, '#trash')
+		self.assertNotContains(listado, 'onsubmit="return confirm(')
+		volver = f"{reverse('obligaciones:index')}?anio=2026"
+
+		respuesta = self.client.post(
+			reverse('obligaciones:eliminar', args=[obligacion.pk]),
+			{'volver': volver},
+		)
+
+		self.assertRedirects(respuesta, volver, fetch_redirect_response=False)
+		self.assertFalse(Obligacion.objects.filter(pk=obligacion.pk).exists())
+		self.assertFalse(Tarea.objects.filter(pk=tarea.pk).exists())
+		self.assertTrue(CobroHonorario.objects.filter(pk=cobro.pk).exists())
+		self.assertFalse(cobro.obligaciones.exists())
 
 	def test_menu_y_paginas_separan_tipos_y_feriados_del_calendario(self):
 		self.client.force_login(self.usuario)
@@ -425,6 +487,10 @@ class ObligacionesIntegracionTests(TestCase):
 		self.assertContains(respuesta, 'aria-expanded="true"')
 		self.assertContains(respuesta, 'id="modal-obligation-generation"')
 		self.assertContains(respuesta, 'data-generation-frequency')
+		self.assertContains(respuesta, 'data-generation-scope')
+		self.assertContains(respuesta, 'Todos los clientes')
+		self.assertContains(respuesta, 'Un cliente')
+		self.assertContains(respuesta, 'id="obligation-delete-modal"')
 		self.assertNotContains(respuesta, 'admin:obligaciones_tipoobligacion_changelist')
 
 		tipos = self.client.get(reverse('obligaciones:tipos'))

@@ -10,6 +10,7 @@ urlpatterns = [
 	path('feriados/', views.dias_no_laborables, name='feriados'),
 	path('configurar-cliente/', views.configurar_cliente, name='configurar_cliente'),
 	path('generar/', views.generar, name='generar'),
+	path('<int:obligacion_id>/eliminar/', views.eliminar_obligacion, name='eliminar'),
 	path('catalogo/crear/', views.crear_tipo, name='crear_tipo'),
 	path('catalogo/<int:tipo_id>/editar/', views.editar_tipo, name='editar_tipo'),
 	path('catalogo/<int:tipo_id>/estado/', views.cambiar_estado_tipo, name='cambiar_estado_tipo'),
