@@ -5,7 +5,6 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.db.models.deletion import ProtectedError
-from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -17,9 +16,11 @@ from django.views.decorators.http import require_POST
 from apps.clientes.models import Cliente
 from apps.clientes.permissions import puede_gestionar_clientes, solo_gestores_clientes
 from apps.historial.models import EntradaHistorial
-from apps.historial.services import registrar_historial
-from apps.tareas.models import Tarea
-
+from apps.historial.services import (
+	MAX_COMENTARIO_ESTADO,
+	descripcion_cambio_estado,
+	registrar_historial,
+)
 from .models import (
 	PERIODOS_POR_PERIODICIDAD,
 	MESES,
@@ -351,19 +352,21 @@ def generar(request):
     return redirect('obligaciones:index')
 
 
-@login_required
+@solo_gestores_clientes
 @require_POST
 def actualizar_estado(request, obligacion_id):
     obligacion = get_object_or_404(Obligacion, pk=obligacion_id)
-    if not puede_gestionar_clientes(request.user) and not Tarea.objects.filter(
-        obligacion=obligacion,
-        responsable=request.user,
-    ).exists():
-        return HttpResponseForbidden('Solo el responsable asignado puede cambiar el estado de esta tarea.')
     estado = request.POST.get('estado', '')
     estados_validos = {valor for valor, _ in Obligacion.Estado.choices}
     if estado not in estados_validos:
         messages.error(request, 'Selecciona un estado válido.')
+        return redirect('obligaciones:index')
+    comentario = request.POST.get('comentario', '').strip()
+    if len(comentario) > MAX_COMENTARIO_ESTADO:
+        messages.error(request, 'El comentario no puede superar 2000 caracteres.')
+        return redirect('obligaciones:index')
+    if estado == obligacion.estado:
+        messages.info(request, 'La obligación ya tiene ese estado.')
         return redirect('obligaciones:index')
 
     obligacion.estado = estado
@@ -381,7 +384,8 @@ def actualizar_estado(request, obligacion_id):
         seccion=EntradaHistorial.Seccion.OBLIGACIONES,
         referencia=obligacion.tipo.nombre,
         titulo=f'Estado de obligación actualizado: {obligacion.tipo.nombre}',
-        descripcion=f'{obligacion.periodo_etiqueta} · {obligacion.get_estado_display()}',
+        descripcion=descripcion_cambio_estado(obligacion.get_estado_display(), comentario),
+        obligacion=obligacion,
     )
     messages.success(request, 'Se actualizó el estado de la obligación.')
     return redirect('obligaciones:index')

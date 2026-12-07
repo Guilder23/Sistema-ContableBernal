@@ -18,7 +18,7 @@
 				<a class="nav-link nav-sub-link" href="{% url 'obligaciones:feriados' %}" title="Días no laborables" aria-label="Días no laborables" {% if modulo_activo == 'feriados' %}aria-current="page"{% endif %}><svg class="icon nav-icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#calendar"></use></svg><span class="nav-label">Días no laborables</span></a>
 			</div>
 		</div>
-		<a class="nav-link" href="{% url 'tareas:index' %}" title="Tareas" aria-label="Tareas"><svg class="icon nav-icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#list-checks"></use></svg><span class="nav-label">Tareas</span></a>
+		{% if request.user.is_superuser or request.user.perfil.rol == 'administrador' or request.user.perfil.rol == 'secretario' %}<a class="nav-link" href="{% url 'tareas:index' %}" title="Tareas" aria-label="Tareas"><svg class="icon nav-icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#list-checks"></use></svg><span class="nav-label">Tareas</span></a>{% endif %}
 		<a class="nav-link" href="{% url 'requerimientos:index' %}" title="Requerimientos" aria-label="Requerimientos"><svg class="icon nav-icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#inbox"></use></svg><span class="nav-label">Requerimientos</span></a>
 		<a class="nav-link" href="{% url 'agenda:index' %}" title="Agenda" aria-label="Agenda"><svg class="icon nav-icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#calendar"></use></svg><span class="nav-label">Agenda</span></a>
 		<p class="nav-caption">FINANZAS</p>

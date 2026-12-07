@@ -3,21 +3,24 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
-from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Value, When
-from django.http import FileResponse, HttpResponseForbidden
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from apps.clientes.permissions import puede_gestionar_clientes
+from apps.clientes.permissions import solo_gestores_clientes
 from apps.historial.models import EntradaHistorial
-from apps.historial.services import registrar_historial
+from apps.historial.services import (
+    MAX_COMENTARIO_ESTADO,
+    descripcion_cambio_estado,
+    registrar_historial,
+)
 from apps.notificaciones.models import Notificacion
 from apps.obligaciones.models import (
     PERIODOS_POR_PERIODICIDAD,
@@ -29,14 +32,11 @@ from apps.usuarios.models import PerfilUsuario
 from .models import Tarea
 
 
-def _tareas_visibles(usuario):
-    tareas = Tarea.objects.select_related(
+def _tareas_visibles():
+    return Tarea.objects.select_related(
         'obligacion__cliente', 'obligacion__tipo', 'obligacion__completada_por',
-        'responsable', 'asignada_por', 'evidencia_subida_por',
+        'evidencia_subida_por',
     )
-    if not puede_gestionar_clientes(usuario):
-        tareas = tareas.filter(responsable=usuario)
-    return tareas
 
 
 def _volver(request):
@@ -50,10 +50,9 @@ def _volver(request):
     return redirect('tareas:index')
 
 
-@login_required
+@solo_gestores_clientes
 def index(request):
-    puede_gestionar = puede_gestionar_clientes(request.user)
-    tareas_base = _tareas_visibles(request.user).annotate(
+    tareas_base = _tareas_visibles().annotate(
         nit_ultimo_digito=Case(
             *(
                 When(obligacion__cliente__nit__regex=rf'{digito}[^0-9]*$', then=Value(digito))
@@ -68,7 +67,6 @@ def index(request):
     estado = request.GET.get('estado', '')
     prioridad = request.GET.get('prioridad', '')
     frecuencia = request.GET.get('frecuencia', request.GET.get('periodicidad', ''))
-    responsable = request.GET.get('responsable', '')
 
     periodicidades_validas = {valor for valor, _ in TipoObligacion.Periodicidad.choices}
     if frecuencia not in periodicidades_validas:
@@ -106,7 +104,6 @@ def index(request):
             Q(obligacion__cliente__nombre__icontains=busqueda)
             | Q(obligacion__tipo__nombre__icontains=busqueda)
             | Q(obligacion__cliente__nit__icontains=busqueda)
-            | Q(observaciones__icontains=busqueda)
         )
     if estado in {valor for valor, _ in Obligacion.Estado.choices}:
         tareas = tareas.filter(obligacion__estado=estado)
@@ -121,12 +118,6 @@ def index(request):
         tareas = tareas.filter(obligacion__anio=anio)
     if periodo_numero != '':
         tareas = tareas.filter(obligacion__periodo_numero=periodo_numero)
-    if puede_gestionar and responsable == 'mine':
-        tareas = tareas.filter(responsable=request.user)
-    elif puede_gestionar and responsable == 'sin_asignar':
-        tareas = tareas.filter(responsable__isnull=True)
-    elif puede_gestionar and responsable.isdigit():
-        tareas = tareas.filter(responsable_id=int(responsable))
     tareas = tareas.order_by(
         'nit_ultimo_digito',
         'obligacion__fecha_vencimiento',
@@ -138,7 +129,6 @@ def index(request):
     query_params.pop('pagina', None)
     pagina = Paginator(tareas, 30).get_page(request.GET.get('pagina'))
     hoy = timezone.localdate()
-    usuarios = get_user_model().objects.filter(is_active=True).order_by('first_name', 'last_name', 'username') if puede_gestionar else ()
     anios_disponibles = set(tareas_base.values_list('obligacion__anio', flat=True))
     if anio:
         anios_disponibles.add(anio)
@@ -159,7 +149,6 @@ def index(request):
         'tipo_filtro': tipo_filtro,
         'anio': anio,
         'periodo_numero': periodo_numero,
-        'responsable_filtro': responsable,
         'estados': Obligacion.Estado.choices,
         'prioridades': Tarea.Prioridad.choices,
         'frecuencias': TipoObligacion.Periodicidad.choices,
@@ -168,8 +157,6 @@ def index(request):
         ).distinct().order_by('nombre'),
         'anios_disponibles': sorted(anios_disponibles, reverse=True),
         'periodo_options': periodo_options,
-        'usuarios': usuarios,
-        'puede_gestionar': puede_gestionar,
         'total_tareas': tareas.count(),
         'pendientes': tareas.filter(obligacion__estado=Obligacion.Estado.PENDIENTE).count(),
         'vencidas': tareas.filter(
@@ -181,65 +168,26 @@ def index(request):
     })
 
 
-@login_required
-@require_POST
-def asignar(request, tarea_id):
-    if not puede_gestionar_clientes(request.user):
-        return HttpResponseForbidden('Solo administradores y secretarios pueden asignar tareas.')
-    tarea = get_object_or_404(Tarea.objects.select_related('obligacion'), pk=tarea_id)
-    responsable_id = request.POST.get('responsable_id', '').strip()
-    responsable = None
-    if responsable_id:
-        responsable = get_object_or_404(get_user_model().objects.filter(is_active=True), pk=responsable_id)
-
-    prioridad = request.POST.get('prioridad', Tarea.Prioridad.NORMAL)
-    prioridades_validas = {valor for valor, _ in Tarea.Prioridad.choices}
-    observaciones = request.POST.get('observaciones', '').strip()
-    if prioridad not in prioridades_validas or len(observaciones) > 2000:
-        messages.error(request, 'Revisa la prioridad y las observaciones de la tarea.')
-        return _volver(request)
-
-    responsable_anterior_id = tarea.responsable_id
-    tarea.responsable = responsable
-    tarea.asignada_por = request.user
-    tarea.prioridad = prioridad
-    tarea.observaciones = observaciones
-    tarea.save(update_fields=('responsable', 'asignada_por', 'prioridad', 'observaciones', 'actualizada_en'))
-    registrar_historial(
-        cliente=tarea.cliente,
-        usuario=request.user,
-        tipo_accion=EntradaHistorial.TipoAccion.TAREA,
-        seccion=EntradaHistorial.Seccion.TAREAS,
-        referencia=tarea.titulo,
-        titulo=f'Tarea asignada o actualizada: {tarea.titulo}',
-        descripcion=f"Responsable: {responsable.get_full_name() or responsable.username if responsable else 'Sin asignar'} · Prioridad: {tarea.get_prioridad_display()}",
-    )
-    if responsable and responsable.pk != request.user.pk and responsable.pk != responsable_anterior_id:
-        Notificacion.objects.create(
-            destinatario=responsable,
-            actor=request.user,
-            tipo=Notificacion.Tipo.TAREA_ASIGNADA,
-            titulo='Te asignaron una tarea',
-            mensaje=f'{tarea.titulo} · {tarea.cliente.nombre}',
-            url=f"{reverse('tareas:index')}?{urlencode({'q': tarea.cliente.nombre})}",
-        )
-    messages.success(request, f'Tarea guardada: {tarea.titulo}.')
-    return _volver(request)
-
-
-@login_required
+@solo_gestores_clientes
 @require_POST
 @transaction.atomic
 def actualizar_estado(request, tarea_id):
-    tarea = get_object_or_404(_tareas_visibles(request.user), pk=tarea_id)
+    tarea = get_object_or_404(_tareas_visibles(), pk=tarea_id)
     estado = request.POST.get('estado', '')
     estados_validos = {valor for valor, _ in Obligacion.Estado.choices}
     if estado not in estados_validos:
         messages.error(request, 'Selecciona un estado válido.')
         return _volver(request)
+    comentario = request.POST.get('comentario', '').strip()
+    if len(comentario) > MAX_COMENTARIO_ESTADO:
+        messages.error(request, 'El comentario no puede superar 2000 caracteres.')
+        return _volver(request)
 
     obligacion = tarea.obligacion
     estado_anterior = obligacion.estado
+    if estado == estado_anterior:
+        messages.info(request, 'La tarea ya tiene ese estado.')
+        return _volver(request)
     obligacion.estado = estado
     if estado == Obligacion.Estado.COMPLETADA:
         obligacion.completada_por = request.user
@@ -255,7 +203,8 @@ def actualizar_estado(request, tarea_id):
         seccion=EntradaHistorial.Seccion.TAREAS,
         referencia=tarea.titulo,
         titulo=f'Estado de tarea actualizado: {tarea.titulo}',
-        descripcion=f'Estado: {obligacion.get_estado_display()}',
+        descripcion=descripcion_cambio_estado(obligacion.get_estado_display(), comentario),
+        obligacion=obligacion,
     )
     if estado == Obligacion.Estado.COMPLETADA and estado_anterior != Obligacion.Estado.COMPLETADA:
         responsables = get_user_model().objects.filter(is_active=True).filter(
@@ -278,10 +227,68 @@ def actualizar_estado(request, tarea_id):
     return _volver(request)
 
 
-@login_required
+@solo_gestores_clientes
+def historial_estados(request, tarea_id):
+    tarea = get_object_or_404(_tareas_visibles(), pk=tarea_id)
+    historial_legacy = (
+        Q(obligacion__isnull=True)
+        & Q(cliente_id=tarea.obligacion.cliente_id)
+        & (
+            Q(
+                tipo_accion=EntradaHistorial.TipoAccion.TAREA,
+                seccion=EntradaHistorial.Seccion.TAREAS,
+                referencia=tarea.titulo,
+                titulo__startswith='Estado de tarea actualizado:',
+            )
+            | Q(
+                tipo_accion=EntradaHistorial.TipoAccion.OBLIGACION,
+                seccion=EntradaHistorial.Seccion.OBLIGACIONES,
+                referencia=tarea.obligacion.tipo.nombre,
+                descripcion__startswith=f'{tarea.obligacion.periodo_etiqueta} · ',
+            )
+        )
+    )
+    entradas = EntradaHistorial.objects.filter(
+        Q(obligacion=tarea.obligacion) | historial_legacy,
+    ).select_related('usuario').order_by('-creado_en')
+    estados_por_etiqueta = {etiqueta: valor for valor, etiqueta in Obligacion.Estado.choices}
+
+    def serializar_entrada(entrada):
+        lineas = entrada.descripcion.splitlines()
+        primera_linea = lineas[0].strip() if lineas else ''
+        if primera_linea.startswith('Estado:'):
+            estado = primera_linea.partition(':')[2].strip()
+        elif ' · ' in primera_linea:
+            estado = primera_linea.rsplit(' · ', 1)[1].strip()
+        else:
+            estado = primera_linea
+        comentario = ''
+        for indice, linea in enumerate(lineas[1:], start=1):
+            if linea.startswith('Comentario:'):
+                comentario = '\n'.join(
+                    [linea.partition(':')[2].lstrip(), *lineas[indice + 1:]]
+                ).strip()
+                break
+        return {
+            'estado': estado,
+            'estado_clave': estados_por_etiqueta.get(estado, ''),
+            'comentario': comentario,
+            'usuario': (
+                entrada.usuario.get_full_name() or entrada.usuario.username
+                if entrada.usuario else 'Usuario no disponible'
+            ),
+            'fecha': timezone.localtime(entrada.creado_en).strftime('%d/%m/%Y %H:%M'),
+        }
+
+    return JsonResponse({
+        'entradas': [serializar_entrada(entrada) for entrada in entradas],
+    })
+
+
+@solo_gestores_clientes
 @require_POST
 def subir_evidencia(request, tarea_id):
-    tarea = get_object_or_404(_tareas_visibles(request.user), pk=tarea_id)
+    tarea = get_object_or_404(_tareas_visibles(), pk=tarea_id)
     archivo = request.FILES.get('evidencia')
     if not archivo:
         messages.error(request, 'Selecciona un archivo de evidencia.')
@@ -315,9 +322,9 @@ def subir_evidencia(request, tarea_id):
     return _volver(request)
 
 
-@login_required
+@solo_gestores_clientes
 def descargar_evidencia(request, tarea_id):
-    tarea = get_object_or_404(_tareas_visibles(request.user), pk=tarea_id)
+    tarea = get_object_or_404(_tareas_visibles(), pk=tarea_id)
     if not tarea.evidencia:
         messages.error(request, 'Esta tarea todavía no tiene evidencia.')
         return redirect('tareas:index')
@@ -331,10 +338,10 @@ def descargar_evidencia(request, tarea_id):
     )
 
 
-@login_required
+@solo_gestores_clientes
 @require_POST
 def eliminar_evidencia(request, tarea_id):
-    tarea = get_object_or_404(_tareas_visibles(request.user), pk=tarea_id)
+    tarea = get_object_or_404(_tareas_visibles(), pk=tarea_id)
     if tarea.evidencia:
         nombre_evidencia = tarea.evidencia_nombre
         tarea.evidencia.delete(save=False)

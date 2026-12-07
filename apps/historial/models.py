@@ -40,6 +40,13 @@ class EntradaHistorial(models.Model):
 		on_delete=models.SET_NULL,
 		related_name='historial',
 	)
+	obligacion = models.ForeignKey(
+		'obligaciones.Obligacion',
+		null=True,
+		blank=True,
+		on_delete=models.SET_NULL,
+		related_name='entradas_historial',
+	)
 	usuario = models.ForeignKey(
 		settings.AUTH_USER_MODEL,
 		null=True,

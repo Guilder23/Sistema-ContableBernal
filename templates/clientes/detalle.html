@@ -74,11 +74,11 @@
     Credenciales y accesos
     <span class="client-tab-badge">{{ credenciales|length }}</span>
   </button>
-  <button type="button" class="client-tab-btn" data-tab="tab-tareas">
+  {% if puede_gestionar %}<button type="button" class="client-tab-btn" data-tab="tab-tareas">
     <svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#list-checks"></use></svg>
     Tareas y seguimiento
     {% if tareas_pendientes %}<span class="client-tab-badge" style="background:#fee2e2; color:#b91c1c;">{{ tareas_pendientes|length }}</span>{% endif %}
-  </button>
+  </button>{% endif %}
   <button type="button" class="client-tab-btn" data-tab="tab-honorarios">
     <svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#receipt"></use></svg>
     Honorarios y cobros
@@ -360,6 +360,7 @@
 </div>
 
 <!-- TAB 4: TAREAS Y SEGUIMIENTO -->
+{% if puede_gestionar %}
 <div class="client-tab-pane" id="tab-tareas">
   <div class="client-card">
     <div class="client-card-header">
@@ -377,7 +378,6 @@
           <th>Período</th>
           <th>Vencimiento</th>
           <th>Prioridad</th>
-          <th>Responsable</th>
           <th>Estado</th>
         </tr>
       </thead>
@@ -396,7 +396,6 @@
             {% endif %}
           </td>
           <td><span class="client-badge-pill">{{ tarea.get_prioridad_display }}</span></td>
-          <td>{% if tarea.responsable %}{{ tarea.responsable.get_full_name|default:tarea.responsable.username }}{% else %}Sin asignar{% endif %}</td>
           <td><span class="client-status client-status--{{ tarea.estado }}">{{ tarea.obligacion.get_estado_display }}</span></td>
         </tr>
         {% endfor %}
@@ -435,6 +434,7 @@
   </div>
   {% endif %}
 </div>
+{% endif %}
 
 <!-- TAB 5: HONORARIOS Y COBROS -->
 <div class="client-tab-pane" id="tab-honorarios">

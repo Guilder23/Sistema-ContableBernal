@@ -24,7 +24,7 @@
     <aside class="surface quick-surface">
         <p class="eyebrow">ACCESOS</p><h2>Ir a un módulo</h2>
         <a href="{% url 'clientes:index' %}"><span>01</span>Registrar clientes</a>
-        <a href="{% url 'tareas:index' %}"><span>02</span>Revisar tareas</a>
+        {% if puede_gestionar %}<a href="{% url 'tareas:index' %}"><span>02</span>Revisar tareas</a>{% endif %}
         <a href="{% url 'honorarios:index' %}"><span>03</span>Controlar honorarios</a>
         <a href="{% url 'gastos:index' %}"><span>04</span>Registrar gastos</a>
     </aside>

@@ -476,6 +476,7 @@ def eliminar(request, cliente_id):
 def detalle(request, cliente_id):
 	cliente = get_object_or_404(Cliente.objects.select_related('creado_por'), pk=cliente_id)
 	hoy = timezone.localdate()
+	puede_gestionar = puede_gestionar_clientes(request.user)
 
 	# Configuraciones de obligaciones activas
 	configuraciones = (
@@ -509,9 +510,11 @@ def detalle(request, cliente_id):
 	)
 
 	# Tareas del cliente
-	tareas = Tarea.objects.filter(obligacion__cliente=cliente).select_related(
-		'obligacion__tipo', 'responsable', 'evidencia_subida_por'
-	).order_by('-obligacion__fecha_vencimiento')
+	tareas = []
+	if puede_gestionar:
+		tareas = Tarea.objects.filter(obligacion__cliente=cliente).select_related(
+			'obligacion__tipo', 'evidencia_subida_por'
+		).order_by('-obligacion__fecha_vencimiento')
 
 	tareas_pendientes = [t for t in tareas if t.obligacion.estado in (Obligacion.Estado.PENDIENTE, Obligacion.Estado.EN_PROCESO)]
 	tareas_vencidas = [t for t in tareas_pendientes if t.obligacion.fecha_vencimiento and t.obligacion.fecha_vencimiento < hoy]
@@ -550,8 +553,6 @@ def detalle(request, cliente_id):
 		cobro for cobro in cobros_honorarios_visibles
 		if cobro.tipo_ingreso != CobroHonorario.TipoIngreso.EXTRAORDINARIO
 	]
-
-	puede_gestionar = puede_gestionar_clientes(request.user)
 
 	return render(request, 'clientes/detalle.html', {
 		'cliente': cliente,

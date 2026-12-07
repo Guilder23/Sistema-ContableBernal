@@ -20,7 +20,7 @@ def index(request):
         notificaciones = notificaciones.filter(leida_en__isnull=False)
     return render(request, 'notificaciones/notificaciones.html', {
         'titulo_modulo': 'Notificaciones',
-        'descripcion_modulo': 'Avisos sobre tareas asignadas y completadas.',
+        'descripcion_modulo': 'Avisos relacionados con tareas y obligaciones.',
         'notificaciones': notificaciones,
         'estado_filtro': estado,
         'pendientes': Notificacion.objects.filter(destinatario=request.user, leida_en__isnull=True).count(),

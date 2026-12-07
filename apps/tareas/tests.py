@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.clientes.models import Cliente
-from apps.notificaciones.models import Notificacion
+from apps.historial.models import EntradaHistorial
 from apps.obligaciones.models import ConfiguracionCliente, Obligacion, TipoObligacion
 from apps.obligaciones.services import generar_obligaciones
 from apps.usuarios.models import PerfilUsuario
@@ -22,11 +22,6 @@ class TareasIntegracionTests(TestCase):
 		self.auxiliar = user_model.objects.create_user(username='auxiliar_1', password='Auxiliar123!')
 		PerfilUsuario.objects.update_or_create(
 			usuario=self.auxiliar,
-			defaults={'rol': PerfilUsuario.Rol.AUXILIAR},
-		)
-		self.otra_persona = user_model.objects.create_user(username='auxiliar_2', password='Auxiliar456!')
-		PerfilUsuario.objects.update_or_create(
-			usuario=self.otra_persona,
 			defaults={'rol': PerfilUsuario.Rol.AUXILIAR},
 		)
 		self.cliente = Cliente.objects.create(
@@ -63,51 +58,32 @@ class TareasIntegracionTests(TestCase):
 		self.assertEqual(primera['tareas_creadas'], 1)
 		self.assertEqual(segunda['tareas_creadas'], 0)
 
-	def test_gestor_asigna_y_ajusta_prioridad_y_notas(self):
-		self.client.force_login(self.admin)
-		respuesta = self.client.post(reverse('tareas:asignar', args=(self.tarea.pk,)), {
-			'responsable_id': self.auxiliar.pk,
-			'prioridad': 'alta',
-			'observaciones': 'Revisar comprobantes del período',
-		})
-		self.assertEqual(respuesta.status_code, 302)
-		self.tarea.refresh_from_db()
-		self.assertEqual(self.tarea.responsable, self.auxiliar)
-		self.assertEqual(self.tarea.asignada_por, self.admin)
-		self.assertEqual(self.tarea.prioridad, Tarea.Prioridad.ALTA)
-		self.assertTrue(Notificacion.objects.filter(
-			destinatario=self.auxiliar,
-			tipo=Notificacion.Tipo.TAREA_ASIGNADA,
-			leida_en__isnull=True,
-		).exists())
-
-	def test_auxiliar_solo_ve_y_actualiza_sus_tareas(self):
-		otro_cliente = Cliente.objects.create(
-			nombre='Cliente privado de otro auxiliar', nit='123123-4', actividad=Cliente.Actividad.COMERCIAL,
-		)
-		otra_obligacion = self.crear_obligacion('Cliente privado de otro auxiliar', cliente=otro_cliente)
-		otra_tarea = Tarea.objects.create(obligacion=otra_obligacion, responsable=self.otra_persona)
+	def test_solo_gestores_pueden_acceder_y_actualizar_tareas(self):
 		self.tarea.responsable = self.auxiliar
 		self.tarea.save(update_fields=('responsable',))
 		self.client.force_login(self.auxiliar)
 		respuesta = self.client.get(reverse('tareas:index'))
-		self.assertContains(respuesta, 'Empresa tareas')
-		self.assertNotContains(respuesta, 'Cliente privado de otro auxiliar')
+		self.assertEqual(respuesta.status_code, 403)
+		respuesta = self.client.get(reverse('dashboard:index'))
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertNotContains(respuesta, 'title="Tareas"')
+		respuesta = self.client.get(reverse('clientes:detalle', args=(self.cliente.pk,)))
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertNotContains(respuesta, 'data-tab="tab-tareas"')
 		respuesta = self.client.post(reverse('tareas:actualizar_estado', args=(self.tarea.pk,)), {
 			'estado': Obligacion.Estado.COMPLETADA,
 		})
-		self.assertEqual(respuesta.status_code, 302)
-		self.obligacion.refresh_from_db()
-		self.assertEqual(self.obligacion.estado, Obligacion.Estado.COMPLETADA)
-		self.assertEqual(self.obligacion.completada_por, self.auxiliar)
-		self.assertTrue(Notificacion.objects.filter(
-			destinatario=self.admin,
-			tipo=Notificacion.Tipo.TAREA_COMPLETADA,
-			actor=self.auxiliar,
-		).exists())
-		respuesta = self.client.post(reverse('tareas:actualizar_estado', args=(otra_tarea.pk,)), {
+		self.assertEqual(respuesta.status_code, 403)
+		respuesta = self.client.post(reverse('obligaciones:actualizar_estado', args=(self.obligacion.pk,)), {
 			'estado': Obligacion.Estado.COMPLETADA,
 		})
+		self.assertEqual(respuesta.status_code, 403)
+		respuesta = self.client.get(reverse('tareas:historial_estados', args=(self.tarea.pk,)))
+		self.assertEqual(respuesta.status_code, 403)
+
+	def test_ruta_de_asignacion_ya_no_esta_disponible(self):
+		self.client.force_login(self.admin)
+		respuesta = self.client.post(f'/tareas/{self.tarea.pk}/asignar/')
 		self.assertEqual(respuesta.status_code, 404)
 
 	def test_evidencia_se_valida_y_descarga_con_acceso(self):
@@ -116,28 +92,25 @@ class TareasIntegracionTests(TestCase):
 		ajustes = override_settings(MEDIA_ROOT=media.name)
 		ajustes.enable()
 		self.addCleanup(ajustes.disable)
-		self.tarea.responsable = self.auxiliar
-		self.tarea.save(update_fields=('responsable',))
-		self.client.force_login(self.auxiliar)
+		self.client.force_login(self.admin)
 		respuesta = self.client.post(reverse('tareas:subir_evidencia', args=(self.tarea.pk,)), {
 			'evidencia': SimpleUploadedFile('respaldo.pdf', b'%PDF evidencia', content_type='application/pdf'),
 		})
 		self.assertEqual(respuesta.status_code, 302)
 		self.tarea.refresh_from_db()
-		self.assertEqual(self.tarea.evidencia_subida_por, self.auxiliar)
+		self.assertEqual(self.tarea.evidencia_subida_por, self.admin)
 		respuesta = self.client.get(reverse('tareas:descargar_evidencia', args=(self.tarea.pk,)))
 		self.assertEqual(respuesta.status_code, 200)
 		self.assertIn(b'%PDF evidencia', b''.join(respuesta.streaming_content))
 
 	def test_pantalla_filtra_por_estado_y_muestra_tarea(self):
-		self.tarea.responsable = self.auxiliar
-		self.tarea.save(update_fields=('responsable',))
-		self.client.force_login(self.auxiliar)
+		self.client.force_login(self.admin)
 		respuesta = self.client.get(reverse('tareas:index'), {'estado': Obligacion.Estado.PENDIENTE})
 		self.assertEqual(respuesta.status_code, 200)
 		self.assertContains(respuesta, 'RCV - Septiembre 2026')
 		self.assertContains(respuesta, 'data-open-task-modal')
 		self.assertNotContains(respuesta, 'data-task-assignment-form')
+		self.assertNotContains(respuesta, 'Guardar asignación')
 
 	def test_pantalla_filtra_por_tipo_anio_frecuencia_y_periodo(self):
 		tipo_anual = TipoObligacion.objects.create(
@@ -191,9 +164,67 @@ class TareasIntegracionTests(TestCase):
 			[tareas_por_digito[0], tareas_por_digito[1], tareas_por_digito[2], self.tarea],
 		)
 
-	def test_gestor_ve_formulario_de_asignacion_en_el_modal(self):
+	def test_modal_muestra_estado_e_historial_sin_asignacion(self):
 		self.client.force_login(self.admin)
 		respuesta = self.client.get(reverse('tareas:index'))
 		self.assertEqual(respuesta.status_code, 200)
-		self.assertContains(respuesta, 'data-task-assignment-form')
-		self.assertContains(respuesta, 'Guardar asignación')
+		self.assertContains(respuesta, 'Historial de cambios de estado')
+		self.assertContains(respuesta, 'data-history-url=')
+		self.assertNotContains(respuesta, 'data-task-assignment-form')
+
+	def test_historial_muestra_cambios_de_estado_de_la_obligacion(self):
+		self.client.force_login(self.admin)
+		self.client.post(reverse('tareas:actualizar_estado', args=(self.tarea.pk,)), {
+			'estado': Obligacion.Estado.EN_PROCESO,
+			'comentario': 'Falta validar documentos',
+		})
+		self.client.post(reverse('obligaciones:actualizar_estado', args=(self.obligacion.pk,)), {
+			'estado': Obligacion.Estado.COMPLETADA,
+			'comentario': 'Documentación recibida\nValidación finalizada',
+		})
+		self.client.post(reverse('obligaciones:actualizar_estado', args=(self.obligacion.pk,)), {
+			'estado': Obligacion.Estado.COMPLETADA,
+		})
+
+		respuesta = self.client.get(reverse('tareas:historial_estados', args=(self.tarea.pk,)))
+
+		self.assertEqual(respuesta.status_code, 200)
+		entradas = respuesta.json()['entradas']
+		self.assertEqual(len(entradas), 2)
+		self.assertEqual(entradas[0]['estado'], 'Completada')
+		self.assertEqual(entradas[0]['estado_clave'], Obligacion.Estado.COMPLETADA)
+		self.assertEqual(entradas[0]['comentario'], 'Documentación recibida\nValidación finalizada')
+		self.assertEqual(entradas[0]['usuario'], self.admin.get_full_name() or self.admin.username)
+		self.assertEqual(entradas[1]['estado'], 'En proceso')
+		self.assertEqual(entradas[1]['comentario'], 'Falta validar documentos')
+		self.assertEqual(EntradaHistorial.objects.filter(obligacion=self.obligacion).count(), 2)
+
+	def test_historial_incluye_cambios_previos_sin_vinculo_directo(self):
+		EntradaHistorial.objects.create(
+			cliente=self.cliente,
+			usuario=self.admin,
+			tipo_accion=EntradaHistorial.TipoAccion.TAREA,
+			seccion=EntradaHistorial.Seccion.TAREAS,
+			referencia=self.tarea.titulo,
+			titulo=f'Estado de tarea actualizado: {self.tarea.titulo}',
+			descripcion='Estado: En proceso',
+		)
+		self.client.force_login(self.admin)
+
+		respuesta = self.client.get(reverse('tareas:historial_estados', args=(self.tarea.pk,)))
+
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertEqual(len(respuesta.json()['entradas']), 1)
+		self.assertEqual(respuesta.json()['entradas'][0]['estado'], 'En proceso')
+		self.assertEqual(respuesta.json()['entradas'][0]['comentario'], '')
+
+	def test_comentario_de_estado_no_supera_el_limite_del_campo(self):
+		self.client.force_login(self.admin)
+		self.client.post(reverse('tareas:actualizar_estado', args=(self.tarea.pk,)), {
+			'estado': Obligacion.Estado.EN_PROCESO,
+			'comentario': 'x' * 2001,
+		})
+
+		self.obligacion.refresh_from_db()
+		self.assertEqual(self.obligacion.estado, Obligacion.Estado.PENDIENTE)
+		self.assertFalse(EntradaHistorial.objects.filter(obligacion=self.obligacion).exists())
