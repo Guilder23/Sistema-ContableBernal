@@ -171,6 +171,26 @@ class TareasIntegracionTests(TestCase):
 		self.assertEqual(list(respuesta.context['tareas']), [tarea_anual])
 		self.assertIn((0, 'Ejercicio fiscal'), respuesta.context['periodo_options'])
 
+	def test_pantalla_ordena_tareas_por_ultimo_digito_del_nit(self):
+		tareas_por_digito = {}
+		for digito in (2, 0, 1):
+			cliente = Cliente.objects.create(
+				nombre=f'Cliente NIT {digito}',
+				nit=f'123456-{digito}',
+				actividad=Cliente.Actividad.COMERCIAL,
+			)
+			obligacion = self.crear_obligacion(cliente.nombre, cliente=cliente)
+			tareas_por_digito[digito] = Tarea.objects.create(obligacion=obligacion)
+
+		self.client.force_login(self.admin)
+		respuesta = self.client.get(reverse('tareas:index'))
+
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertEqual(
+			list(respuesta.context['tareas']),
+			[tareas_por_digito[0], tareas_por_digito[1], tareas_por_digito[2], self.tarea],
+		)
+
 	def test_gestor_ve_formulario_de_asignacion_en_el_modal(self):
 		self.client.force_login(self.admin)
 		respuesta = self.client.get(reverse('tareas:index'))

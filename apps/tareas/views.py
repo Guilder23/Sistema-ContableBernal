@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.http import FileResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -53,7 +53,16 @@ def _volver(request):
 @login_required
 def index(request):
     puede_gestionar = puede_gestionar_clientes(request.user)
-    tareas_base = _tareas_visibles(request.user)
+    tareas_base = _tareas_visibles(request.user).annotate(
+        nit_ultimo_digito=Case(
+            *(
+                When(obligacion__cliente__nit__regex=rf'{digito}[^0-9]*$', then=Value(digito))
+                for digito in range(10)
+            ),
+            default=Value(10),
+            output_field=IntegerField(),
+        )
+    )
     tareas = tareas_base
     busqueda = request.GET.get('q', '').strip()
     estado = request.GET.get('estado', '')
@@ -118,6 +127,12 @@ def index(request):
         tareas = tareas.filter(responsable__isnull=True)
     elif puede_gestionar and responsable.isdigit():
         tareas = tareas.filter(responsable_id=int(responsable))
+    tareas = tareas.order_by(
+        'nit_ultimo_digito',
+        'obligacion__fecha_vencimiento',
+        'obligacion__cliente__nombre',
+        'obligacion__tipo__nombre',
+    )
 
     query_params = request.GET.copy()
     query_params.pop('pagina', None)
