@@ -30,13 +30,13 @@
 </section>
 
 <section class="clients-table-wrap surface income-table-wrap" aria-label="Cuentas por cobrar">
-  <div class="clients-table-heading"><h2>Cuentas por cobrar</h2><span>El cargo se genera según la tarifa al crear las obligaciones del período.</span></div>
+  <div class="clients-table-heading"><h2>Cuentas por cobrar</h2><span>Los cobros recurrentes se generan por cliente y período desde Honorarios.</span></div>
   <div class="clients-table-scroll"><table class="clients-table income-table">
     <thead><tr><th>Cliente</th><th>Concepto / período</th><th>Total</th><th>Amortizado</th><th>Saldo</th><th>Estado</th><th>Acción</th></tr></thead>
     <tbody>{% for cobro in cobros %}
       <tr{% if cobro.tipo_ingreso == 'extraordinario' %} class="cobro-row--extraordinario"{% endif %}>
         <td><strong>{{ cobro.cliente.nombre }}</strong>{% if cobro.cliente.razon_social %}<small class="income-subline">{{ cobro.cliente.razon_social }}</small>{% endif %}</td>
-        <td>{% if cobro.obligaciones.all %}<strong>{% for obligacion in cobro.obligaciones.all %}{{ obligacion.tipo.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong><small class="income-subline">{{ cobro.concepto }}</small>{% else %}{{ cobro.concepto }}{% endif %}<small class="income-subline">{{ cobro.get_periodo_tipo_display }} · {{ cobro.anio }}{% if cobro.periodo_numero %} / {{ cobro.periodo_numero }}{% endif %}</small></td>
+        <td>{% if cobro.obligaciones.all %}<strong>{% for obligacion in cobro.obligaciones.all %}{{ obligacion.tipo.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong><small class="income-subline">{{ cobro.concepto }}</small>{% else %}{{ cobro.concepto }}{% endif %}<small class="income-subline">{{ cobro.get_periodo_tipo_display }} · {{ cobro.anio }}{% if cobro.periodo_numero %} / {{ cobro.periodo_numero }}{% endif %}</small>{% include 'honorarios/partials/historial_amortizaciones.html' with cobro=cobro %}</td>
         <td>Bs {{ cobro.monto_total|floatformat:2 }}</td>
         <td>Bs {{ cobro.monto_pagado|floatformat:2 }}</td>
         <td><strong>Bs {{ cobro.saldo_pendiente|floatformat:2 }}</strong></td>

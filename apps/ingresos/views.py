@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Q, Sum
+from django.db.models import Prefetch, Q, Sum
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -25,7 +25,11 @@ def index(request):
 	origen_filtro = request.GET.get('origen', '').strip()
 
 	cobros = CobroHonorario.objects.select_related('cliente').prefetch_related(
-		'pagos', 'obligaciones__tipo',
+		Prefetch(
+			'pagos',
+			queryset=PagoHonorario.objects.select_related('registrado_por').order_by('-fecha_pago', '-creado_en'),
+		),
+		'obligaciones__tipo',
 	).filter(anio=anio)
 	pagos = PagoHonorario.objects.select_related(
 		'cobro', 'cobro__cliente', 'registrado_por',

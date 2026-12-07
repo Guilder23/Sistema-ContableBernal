@@ -1,10 +1,10 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Prefetch, Q, Sum
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -25,7 +25,17 @@ from .models import (
 	SERVICIOS_RECURRENTES,
 	TarifaCliente,
 )
-from .services import MESES_NOMBRES, generar_honorarios_mensuales, generar_seprec_anual
+from .services import MESES_NOMBRES, PERIODOS_COBRABLES, generar_cobro_periodo
+
+TARIFAS_RECURRENTES = (
+	'monto_mensual_sin_movimiento',
+	'monto_mensual_con_movimiento',
+	'monto_trimestral_sin_f110',
+	'monto_trimestral_con_f110',
+	'monto_anual_sin_movimiento',
+	'monto_anual_con_movimiento',
+	'monto_anual_auditoria',
+)
 
 
 def _volver(request, default_url='honorarios:index', cliente_id=None):
@@ -41,6 +51,16 @@ def _volver(request, default_url='honorarios:index', cliente_id=None):
 	return redirect(default_url)
 
 
+def _leer_monto_tarifa(request, campo):
+	try:
+		monto = Decimal(request.POST.get(campo, '0').strip() or '0')
+	except (InvalidOperation, AttributeError):
+		raise ValueError(f'El monto de {campo.replace("_", " ")} no es válido.') from None
+	if not monto.is_finite() or monto < Decimal('0.00'):
+		raise ValueError(f'El monto de {campo.replace("_", " ")} debe ser igual o mayor a cero.')
+	return monto
+
+
 @login_required
 def index(request):
 	puede_gestionar = puede_gestionar_clientes(request.user)
@@ -54,7 +74,14 @@ def index(request):
 
 	cobros = (
 		CobroHonorario.objects.select_related('cliente', 'generado_por')
-		.prefetch_related('pagos', 'detalles', 'obligaciones__tipo')
+		.prefetch_related(
+			Prefetch(
+				'pagos',
+				queryset=PagoHonorario.objects.select_related('registrado_por').order_by('-fecha_pago', '-creado_en'),
+			),
+			'detalles',
+			'obligaciones__tipo',
+		)
 		.all()
 	)
 
@@ -119,6 +146,11 @@ def index(request):
 		),
 		'clientes': clientes_activos,
 		'meses_opciones': meses_opciones,
+		'periodos_cobrables': (
+			(CobroHonorario.Periodicidad.MENSUAL, 'Mensual'),
+			(CobroHonorario.Periodicidad.TRIMESTRAL, 'Trimestral'),
+			(CobroHonorario.Periodicidad.ANUAL, 'Anual'),
+		),
 		'puede_gestionar': puede_gestionar,
 		'hoy': hoy,
 		'volver': request.get_full_path(),
@@ -129,75 +161,84 @@ def index(request):
 @require_POST
 def guardar_tarifa(request, cliente_id):
 	cliente = get_object_or_404(Cliente, pk=cliente_id)
-	tarifa, _ = TarifaCliente.objects.get_or_create(cliente=cliente)
-
 	try:
-		tarifa.monto_mensual = Decimal(request.POST.get('monto_mensual', '0') or '0')
-		tarifa.monto_bimensual = Decimal(request.POST.get('monto_bimensual', '0') or '0')
-		tarifa.monto_trimestral = Decimal(request.POST.get('monto_trimestral', '0') or '0')
-		tarifa.monto_semestral = Decimal(request.POST.get('monto_semestral', '0') or '0')
-		tarifa.monto_anual = Decimal(request.POST.get('monto_anual', '0') or '0')
-		tarifa.extra_seprec = Decimal(request.POST.get('extra_seprec', '0') or '0')
-		tarifa.observaciones = request.POST.get('observaciones', '').strip()
-		tarifa.save()
-
-		registrar_historial(
-			cliente=cliente,
-			usuario=request.user,
-			tipo_accion=EntradaHistorial.TipoAccion.PAGO,
-			seccion=EntradaHistorial.Seccion.HONORARIOS,
-			titulo='Tarifa de honorarios actualizada',
-			descripcion=f'Mensual: Bs {tarifa.monto_mensual} · Total recurrente sugerido: Bs {tarifa.total_mensual_sugerido}',
+		valores = {campo: _leer_monto_tarifa(request, campo) for campo in TARIFAS_RECURRENTES}
+		valores['extra_seprec'] = (
+			_leer_monto_tarifa(request, 'extra_seprec')
+			if cliente.tiene_seprec else Decimal('0.00')
 		)
-		messages.success(request, f'Tarifa de honorarios de {cliente.nombre} guardada exitosamente.')
-	except Exception as e:
-		messages.error(request, f'Error al guardar la tarifa: {e}')
+	except ValueError as error:
+		messages.error(request, str(error))
+		return _volver(request, cliente_id=cliente.pk)
+
+	tarifa, _ = TarifaCliente.objects.get_or_create(cliente=cliente)
+	for campo, valor in valores.items():
+		setattr(tarifa, campo, valor)
+	tarifa.observaciones = request.POST.get('observaciones', '').strip()
+	tarifa.save()
+
+	descripcion_tarifas = ' · '.join(
+		f'{campo.replace("monto_", "").replace("_", " ")}: Bs {valor}'
+		for campo, valor in valores.items()
+	)
+	registrar_historial(
+		cliente=cliente,
+		usuario=request.user,
+		tipo_accion=EntradaHistorial.TipoAccion.PAGO,
+		seccion=EntradaHistorial.Seccion.HONORARIOS,
+		titulo='Tarifas de honorarios actualizadas',
+		descripcion=descripcion_tarifas,
+	)
+	messages.success(request, f'Tarifas de honorarios de {cliente.nombre} guardadas exitosamente.')
 
 	return _volver(request, cliente_id=cliente.pk)
 
 
 @solo_gestores_clientes
 @require_POST
-def generar_mensual(request):
+def generar_cobro_recurrente(request):
 	try:
 		anio = int(request.POST.get('anio', timezone.localdate().year))
-		mes = int(request.POST.get('mes', timezone.localdate().month))
-		cliente_id = request.POST.get('cliente_id')
-		cliente_id = int(cliente_id) if cliente_id and cliente_id.isdigit() else None
-		monto_defecto = Decimal(request.POST.get('monto_defecto', '0') or '0')
+		periodo_tipo = request.POST.get('periodo_tipo', '')
+		periodo_numero = int(request.POST.get('periodo_numero', '0'))
+		modalidad = request.POST.get('modalidad', '')
+		cliente_id = int(request.POST.get('cliente_id', ''))
 	except (TypeError, ValueError):
-		messages.error(request, 'Mes o año no válidos.')
+		messages.error(request, 'Cliente, año o período no válidos.')
 		return _volver(request)
 
-	resultado = generar_honorarios_mensuales(
-		anio, mes,
-		usuario=request.user,
-		cliente_id=cliente_id,
-		incluir_cero=True,
-		monto_sugerido_defecto=monto_defecto,
+	if periodo_tipo not in PERIODOS_COBRABLES:
+		messages.error(request, 'Selecciona una periodicidad válida.')
+		return _volver(request)
+	cliente = get_object_or_404(
+		Cliente,
+		pk=cliente_id,
+		estado=Cliente.Estado.ACTIVO,
 	)
-	msg = f"Se generaron {resultado['creados']} cuentas por cobrar para {MESES_NOMBRES[mes - 1]} {anio}. ({resultado['existentes']} ya existían)."
-	messages.success(request, msg)
-	return _volver(request)
-
-
-@solo_gestores_clientes
-@require_POST
-def generar_seprec(request):
 	try:
-		anio = int(request.POST.get('anio', timezone.localdate().year))
-		if not 2000 <= anio <= 2200:
-			raise ValueError
-	except (TypeError, ValueError):
-		messages.error(request, 'El año indicado no es válido.')
-		return _volver(request)
-	resultado = generar_seprec_anual(anio, usuario=request.user)
-	messages.success(
-		request,
-		f"SEPREC {anio}: {resultado['creados']} cobro(s) generado(s), "
-		f"{resultado['existentes']} ya existían y {resultado['omitidos']} cliente(s) sin tarifa SEPREC.",
-	)
-	return _volver(request)
+		cobro, creado = generar_cobro_periodo(
+			cliente=cliente,
+			periodo_tipo=periodo_tipo,
+			anio=anio,
+			periodo_numero=periodo_numero,
+			modalidad=modalidad,
+			usuario=request.user,
+		)
+	except ValueError as error:
+		messages.error(request, str(error))
+		return _volver(request, cliente_id=cliente.pk)
+
+	if creado:
+		messages.success(
+			request,
+			f'Se generó el cobro {cobro.concepto} por Bs {cobro.monto_total}.',
+		)
+	else:
+		messages.info(
+			request,
+			f'Ya existe un cobro para {cliente.nombre} en ese período; se conservó el cobro existente.',
+		)
+	return _volver(request, cliente_id=cliente.pk)
 
 
 @solo_gestores_clientes

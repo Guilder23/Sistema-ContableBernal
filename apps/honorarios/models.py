@@ -10,18 +10,14 @@ class TarifaCliente(models.Model):
 		on_delete=models.CASCADE,
 		related_name='tarifa',
 	)
-	monto_mensual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-	monto_bimensual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-	monto_trimestral = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-	monto_semestral = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-	monto_anual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+	monto_mensual_sin_movimiento = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+	monto_mensual_con_movimiento = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+	monto_trimestral_sin_f110 = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+	monto_trimestral_con_f110 = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+	monto_anual_sin_movimiento = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+	monto_anual_con_movimiento = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+	monto_anual_auditoria = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 
-	# Legacy values retained for existing tariff records; new extras are charged individually.
-	extra_bancarizacion = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-	extra_gestora = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-	extra_ministerio = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-	extra_caja = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-	extra_otros = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 	extra_seprec = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
 
 	observaciones = models.TextField(blank=True)
@@ -31,12 +27,8 @@ class TarifaCliente(models.Model):
 		verbose_name = 'tarifa de cliente'
 		verbose_name_plural = 'tarifas de clientes'
 
-	@property
-	def total_mensual_sugerido(self):
-		return self.monto_mensual
-
 	def __str__(self):
-		return f'Tarifa de {self.cliente.nombre} (Bs {self.monto_mensual})'
+		return f'Tarifa de {self.cliente.nombre}'
 
 
 class CobroHonorario(models.Model):
@@ -58,6 +50,13 @@ class CobroHonorario(models.Model):
 		ANUAL = 'anual', 'Anual'
 		EXTRA = 'extra', 'Servicio Extraordinario'
 
+	class Modalidad(models.TextChoices):
+		SIN_MOVIMIENTO = 'sin_movimiento', 'S/M · Sin movimiento'
+		CON_MOVIMIENTO = 'con_movimiento', 'C/M · Con movimiento'
+		SIN_F110 = 'sin_f110', 'S/F-110 · Sin formulario F-110'
+		CON_F110 = 'con_f110', 'C/F-110 · Con formulario F-110'
+		AUDITORIA = 'auditoria', 'C/Auditoría · Con auditoría'
+
 	cliente = models.ForeignKey(
 		'clientes.Cliente',
 		on_delete=models.CASCADE,
@@ -78,6 +77,7 @@ class CobroHonorario(models.Model):
 		default=0,
 		help_text='Mes (1-12), bimestre (1-6), trimestre (1-4), semestre (1-2) o 0 para año',
 	)
+	modalidad = models.CharField(max_length=20, choices=Modalidad.choices, blank=True, default='')
 
 	concepto = models.CharField(max_length=200)
 	monto_base = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))

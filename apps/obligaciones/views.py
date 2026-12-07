@@ -302,9 +302,8 @@ def configurar_cliente(request):
     resultado = generar_obligaciones(periodicidad, anio, numero, cliente_id=cliente.pk, usuario=request.user)
     mensaje = (
         f"Se guardó la configuración de {cliente.nombre}: "
-        f"{resultado['creadas']} obligaciones generadas y "
-        f"{resultado['cobros_creados']} cuentas por cobrar creadas para el período; "
-        f"{resultado['existentes']} ya existían."
+        f"{resultado['creadas']} obligaciones y {resultado['tareas_creadas']} tareas creadas; "
+        'los honorarios se generan por separado desde el módulo Honorarios.'
     )
     if resultado['sin_vigencia']:
         mensaje += f" {resultado['sin_vigencia']} se omitieron porque su fecha de inicio es posterior al período."
@@ -337,8 +336,8 @@ def generar(request):
 
     resultado = generar_obligaciones(periodicidad, anio, numero, usuario=request.user)
     texto = (
-        f"Se generaron {resultado['creadas']} obligaciones y "
-        f"{resultado['cobros_creados']} cuentas por cobrar; {resultado['existentes']} obligaciones ya existían."
+        f"Se generaron {resultado['creadas']} obligaciones y {resultado['tareas_creadas']} tareas; "
+        f"{resultado['existentes']} obligaciones ya existían. Los honorarios se generan por separado."
     )
     if resultado['sin_vigencia']:
         texto += f" {resultado['sin_vigencia']} se omitieron porque su fecha de inicio es posterior al período."

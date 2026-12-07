@@ -1,0 +1,108 @@
+{% load static %}
+<section class="client-modal" id="modal-generar-recurrente" role="dialog" aria-modal="true" aria-labelledby="modal-gen-recurrente-title" hidden>
+	<div class="client-modal__backdrop" data-close-modal></div>
+	<div class="client-modal__panel client-modal__panel--small">
+		<header>
+			<div>
+				<p class="eyebrow">COBRO POR CLIENTE Y PERÍODO</p>
+				<h2 id="modal-gen-recurrente-title">Generar honorario recurrente</h2>
+			</div>
+			<button class="modal-close" type="button" data-close-modal aria-label="Cerrar">Cerrar</button>
+		</header>
+		<form method="post" action="{% url 'honorarios:generar_recurrente' %}" class="client-form" data-recurring-charge-form>
+			{% csrf_token %}
+			<input type="hidden" name="volver" value="{{ volver|default:request.get_full_path }}">
+
+			<label class="client-field">
+				<span>Cliente <b>*</b></span>
+				<select name="cliente_id" required>
+					<option value="">Selecciona un cliente</option>
+					{% for c in clientes %}
+					<option value="{{ c.pk }}">{{ c.nombre }}</option>
+					{% endfor %}
+				</select>
+			</label>
+
+			<div class="client-form__row">
+				<label class="client-field">
+					<span>Periodicidad <b>*</b></span>
+					<select name="periodo_tipo" data-periodicity required>
+						{% for value, label in periodos_cobrables %}
+						<option value="{{ value }}">{{ label }}</option>
+						{% endfor %}
+					</select>
+				</label>
+				<label class="client-field">
+					<span>Año <b>*</b></span>
+					<input type="number" name="anio" value="{{ hoy.year }}" min="2000" max="2200" required>
+				</label>
+			</div>
+
+			<div data-period-fields="mensual">
+				<label class="client-field">
+					<span>Mes <b>*</b></span>
+					<select name="periodo_numero" required>
+						{% for num, nombre in meses_opciones %}
+						<option value="{{ num }}" {% if hoy.month == num %}selected{% endif %}>{{ nombre }}</option>
+						{% endfor %}
+					</select>
+				</label>
+			</div>
+			<div data-period-fields="trimestral" hidden>
+				<label class="client-field">
+					<span>Trimestre <b>*</b></span>
+					<select name="periodo_numero" required disabled>
+						<option value="1">1.er trimestre (enero-marzo)</option>
+						<option value="2">2.º trimestre (abril-junio)</option>
+						<option value="3">3.er trimestre (julio-septiembre)</option>
+						<option value="4">4.º trimestre (octubre-diciembre)</option>
+					</select>
+				</label>
+			</div>
+			<div data-period-fields="anual" hidden>
+				<input type="hidden" name="periodo_numero" value="0" disabled>
+				<p class="client-field-help">Se generará el cobro del ejercicio anual seleccionado.</p>
+			</div>
+
+			<div data-modality-fields="mensual">
+				<label class="client-field">
+					<span>Modalidad mensual <b>*</b></span>
+					<select name="modalidad" required>
+						<option value="">Selecciona modalidad</option>
+						<option value="sin_movimiento">S/M · Sin movimiento</option>
+						<option value="con_movimiento">C/M · Con movimiento</option>
+					</select>
+				</label>
+			</div>
+			<div data-modality-fields="trimestral" hidden>
+				<label class="client-field">
+					<span>Modalidad trimestral <b>*</b></span>
+					<select name="modalidad" required disabled>
+						<option value="">Selecciona modalidad</option>
+						<option value="sin_f110">S/F-110 · Sin formulario F-110</option>
+						<option value="con_f110">C/F-110 · Con formulario F-110</option>
+					</select>
+				</label>
+			</div>
+			<div data-modality-fields="anual" hidden>
+				<label class="client-field">
+					<span>Modalidad anual <b>*</b></span>
+					<select name="modalidad" required disabled>
+						<option value="">Selecciona modalidad</option>
+						<option value="sin_movimiento">S/M · Sin movimiento</option>
+						<option value="con_movimiento">C/M · Con movimiento</option>
+						<option value="auditoria">C/Auditoría · Con auditoría</option>
+					</select>
+				</label>
+				<p class="client-field-help">Si el cliente tiene SEPREC, su tarifa anual se sumará automáticamente al cobro.</p>
+			</div>
+
+			<p class="client-field-help">Se crea un cobro por cliente y período. Si ya existe, se conserva y no se duplica.</p>
+
+			<footer>
+				<button class="button button--quiet" type="button" data-close-modal>Cancelar</button>
+				<button class="button button--primary" type="submit">Generar cobro</button>
+			</footer>
+		</form>
+	</div>
+</section>

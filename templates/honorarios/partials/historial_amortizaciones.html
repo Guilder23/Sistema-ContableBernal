@@ -1,0 +1,20 @@
+{% if cobro.pagos.all %}
+<details class="cobro-payment-history">
+	<summary>Historial de amortizaciones ({{ cobro.pagos.all|length }})</summary>
+	<ul>
+		{% for pago in cobro.pagos.all %}
+		<li>
+			<time datetime="{{ pago.fecha_pago|date:'Y-m-d' }}">{{ pago.fecha_pago|date:'d/m/Y' }}</time>
+			<strong>Bs {{ pago.monto|floatformat:2 }}</strong>
+			<span>Registrado por:
+				{% if pago.registrado_por %}
+				{{ pago.registrado_por.get_full_name|default:pago.registrado_por.username }}
+				{% else %}
+				Usuario no disponible
+				{% endif %}
+			</span>
+		</li>
+		{% endfor %}
+	</ul>
+</details>
+{% endif %}

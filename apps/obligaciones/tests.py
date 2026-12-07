@@ -4,10 +4,10 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
-from django.urls import reverse
 
 from apps.clientes.models import Cliente
 from apps.honorarios.models import CobroHonorario, TarifaCliente
+from apps.tareas.models import Tarea
 
 from .models import ConfiguracionCliente, DiaNoLaborable, Obligacion, TipoObligacion
 from .services import calcular_vencimiento, generar_obligaciones, periodo_de_obligacion
@@ -107,7 +107,7 @@ class ObligacionesIntegracionTests(TestCase):
 
 	def test_cobro_extraordinario_no_interfiere_con_cobro_de_obligaciones(self):
 		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
-		TarifaCliente.objects.create(cliente=self.cliente, monto_mensual='100.00')
+		TarifaCliente.objects.create(cliente=self.cliente, monto_mensual_sin_movimiento='100.00')
 		extraordinario = CobroHonorario.objects.create(
 			cliente=self.cliente,
 			periodo_tipo=CobroHonorario.Periodicidad.EXTRA,
@@ -118,23 +118,44 @@ class ObligacionesIntegracionTests(TestCase):
 			monto_total='50.00',
 		)
 
-		resultado = generar_obligaciones(TipoObligacion.Periodicidad.MENSUAL, 2026, 8)
+		generar_obligaciones(TipoObligacion.Periodicidad.MENSUAL, 2026, 8)
 
-		cobro_mensual = CobroHonorario.objects.get(
-			cliente=self.cliente,
-			periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
-			anio=2026,
-			periodo_numero=8,
-		)
 		obligacion = Obligacion.objects.get(
 			cliente=self.cliente,
 			tipo=self.tipo,
 			anio=2026,
 			periodo_numero=8,
 		)
-		self.assertEqual(resultado['cobros_creados'], 1)
-		self.assertEqual(obligacion.cobro_id, cobro_mensual.pk)
+		self.assertFalse(CobroHonorario.objects.filter(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
+			anio=2026,
+			periodo_numero=8,
+		).exists())
+		self.assertIsNone(obligacion.cobro_id)
 		self.assertEqual(extraordinario.periodo_tipo, CobroHonorario.Periodicidad.EXTRA)
+
+	def test_obligacion_se_asocia_a_un_cobro_recurrente_existente(self):
+		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
+		cobro = CobroHonorario.objects.create(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
+			anio=2026,
+			periodo_numero=8,
+			concepto='Honorario agosto',
+			monto_total='100.00',
+		)
+
+		generar_obligaciones(TipoObligacion.Periodicidad.MENSUAL, 2026, 8)
+
+		obligacion = Obligacion.objects.get(
+			cliente=self.cliente,
+			tipo=self.tipo,
+			anio=2026,
+			periodo_numero=8,
+		)
+		self.assertEqual(obligacion.cobro_id, cobro.pk)
+		self.assertEqual(CobroHonorario.objects.filter(cliente=self.cliente).count(), 1)
 
 	def test_cobros_recurrentes_unicos_y_extras_multiples_por_periodo(self):
 		datos_periodo = {
@@ -171,32 +192,35 @@ class ObligacionesIntegracionTests(TestCase):
 			2,
 		)
 
-	def test_generar_obligaciones_crea_un_cobro_por_cliente_y_periodo(self):
+	def test_generar_obligaciones_no_genera_honorarios_automaticamente(self):
 		ConfiguracionCliente.objects.create(cliente=self.cliente, tipo=self.tipo, fecha_inicio=date(2026, 1, 1))
 		TarifaCliente.objects.create(
 			cliente=self.cliente,
-			monto_mensual='300.00',
-			extra_bancarizacion='25.00',
+			monto_mensual_sin_movimiento='300.00',
 		)
-		generar_obligaciones(TipoObligacion.Periodicidad.MENSUAL, 2026, 8)
-		generar_obligaciones(TipoObligacion.Periodicidad.MENSUAL, 2026, 8)
+		resultado = generar_obligaciones(TipoObligacion.Periodicidad.MENSUAL, 2026, 8)
+		segunda = generar_obligaciones(TipoObligacion.Periodicidad.MENSUAL, 2026, 8)
 		cobros = CobroHonorario.objects.filter(
 			cliente=self.cliente,
 			periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
 			anio=2026,
 			periodo_numero=8,
 		)
-		self.assertEqual(cobros.count(), 1)
-		self.assertEqual(cobros.get().monto_total, 300)
+		self.assertEqual(cobros.count(), 0)
+		self.assertEqual(resultado['creadas'], 1)
+		self.assertEqual(resultado['tareas_creadas'], 1)
+		self.assertEqual(segunda['creadas'], 0)
+		self.assertEqual(segunda['tareas_creadas'], 0)
 		obligacion = Obligacion.objects.get(cliente=self.cliente, tipo=self.tipo, anio=2026, periodo_numero=8)
-		self.assertEqual(obligacion.cobro_id, cobros.get().pk)
+		self.assertIsNone(obligacion.cobro_id)
+		self.assertTrue(Tarea.objects.filter(obligacion=obligacion).exists())
 		self.client.force_login(self.usuario)
 		honorarios = self.client.get(f"{reverse('honorarios:index')}?anio=2026")
 		ingresos = self.client.get(f"{reverse('ingresos:index')}?anio=2026")
-		self.assertContains(honorarios, 'RCV')
-		self.assertContains(ingresos, 'RCV')
+		self.assertNotContains(honorarios, 'RCV')
+		self.assertNotContains(ingresos, 'RCV')
 
-	def test_generar_obligaciones_bimensuales_y_semestrales_usa_tarifa_cliente(self):
+	def test_obligaciones_bimensuales_y_semestrales_generan_tareas_sin_cobros(self):
 		tipo_bimensual = TipoObligacion.objects.create(
 			codigo='bimensual_test',
 			nombre='Bimensual test',
@@ -219,31 +243,18 @@ class ObligacionesIntegracionTests(TestCase):
 			tipo=tipo_semestral,
 			fecha_inicio=date(2026, 1, 1),
 		)
-		TarifaCliente.objects.create(
-			cliente=self.cliente,
-			monto_bimensual='200.00',
-			monto_semestral='500.00',
-		)
-
 		generar_obligaciones(TipoObligacion.Periodicidad.BIMENSUAL, 2026, 1)
 		generar_obligaciones(TipoObligacion.Periodicidad.SEMESTRAL, 2026, 1)
 
-		cobro_bimensual = CobroHonorario.objects.get(
-			cliente=self.cliente,
-			periodo_tipo=CobroHonorario.Periodicidad.BIMENSUAL,
-			anio=2026,
-			periodo_numero=1,
+		self.assertEqual(
+			Obligacion.objects.filter(
+				cliente=self.cliente,
+				tipo__in=(tipo_bimensual, tipo_semestral),
+			).count(),
+			2,
 		)
-		cobro_semestral = CobroHonorario.objects.get(
-			cliente=self.cliente,
-			periodo_tipo=CobroHonorario.Periodicidad.SEMESTRAL,
-			anio=2026,
-			periodo_numero=1,
-		)
-		self.assertEqual(cobro_bimensual.monto_total, 200)
-		self.assertEqual(cobro_bimensual.concepto, 'Honorarios contables - Enero-Febrero 2026')
-		self.assertEqual(cobro_semestral.monto_total, 500)
-		self.assertEqual(cobro_semestral.concepto, 'Honorarios contables - Primer semestre 2026')
+		self.assertEqual(Tarea.objects.filter(obligacion__cliente=self.cliente).count(), 2)
+		self.assertFalse(CobroHonorario.objects.filter(cliente=self.cliente).exists())
 
 	def test_configuracion_y_pantalla_se_integran_con_clientes(self):
 		otro_cliente = Cliente.objects.create(

@@ -444,7 +444,7 @@
       <div class="client-card-header">
         <div>
           <h2>Tarifario acordado</h2>
-          <p style="margin:2px 0 0 0; font-size:12.5px; color:#65746b;">Define los honorarios base recurrentes en Bs. Los trámites y servicios puntuales se cobran como extras.</p>
+          <p style="margin:2px 0 0 0; font-size:12.5px; color:#65746b;">Define los montos para cada modalidad de cobro mensual, trimestral y anual.</p>
         </div>
       </div>
 
@@ -453,43 +453,64 @@
         {% csrf_token %}
         <input type="hidden" name="volver" value="{% url 'clientes:detalle' cliente_id=cliente.pk %}#tab-honorarios">
 
+        <h3 class="tarifa-section-title">Honorario mensual (Bs)</h3>
         <div class="tarifa-grid-inputs">
           <div class="tarifa-input-box">
-            <span>Mensual base (Bs)</span>
-            <input type="number" step="0.01" name="monto_mensual" id="tarifa-monto-mensual" value="{{ tarifa.monto_mensual|unlocalize }}" placeholder="0.00">
+            <span>S/M · Sin movimiento</span>
+            <input type="number" min="0" step="0.01" name="monto_mensual_sin_movimiento" value="{{ tarifa.monto_mensual_sin_movimiento|unlocalize }}" placeholder="0.00">
           </div>
           <div class="tarifa-input-box">
-            <span>Bimensual (Bs)</span>
-            <input type="number" step="0.01" name="monto_bimensual" value="{{ tarifa.monto_bimensual|unlocalize }}" placeholder="0.00">
-          </div>
-          <div class="tarifa-input-box">
-            <span>Trimestral (Bs)</span>
-            <input type="number" step="0.01" name="monto_trimestral" value="{{ tarifa.monto_trimestral|unlocalize }}" placeholder="0.00">
-          </div>
-          <div class="tarifa-input-box">
-            <span>Semestral (Bs)</span>
-            <input type="number" step="0.01" name="monto_semestral" value="{{ tarifa.monto_semestral|unlocalize }}" placeholder="0.00">
-          </div>
-          <div class="tarifa-input-box">
-            <span>Anual / Cierre (Bs)</span>
-            <input type="number" step="0.01" name="monto_anual" value="{{ tarifa.monto_anual|unlocalize }}" placeholder="0.00">
+            <span>C/M · Con movimiento</span>
+            <input type="number" min="0" step="0.01" name="monto_mensual_con_movimiento" value="{{ tarifa.monto_mensual_con_movimiento|unlocalize }}" placeholder="0.00">
           </div>
         </div>
 
-        <h3 class="tarifa-section-title">Servicio recurrente anual (Bs)</h3>
+        <h3 class="tarifa-section-title">Honorario trimestral (Bs)</h3>
+        <div class="tarifa-grid-inputs">
+          <div class="tarifa-input-box">
+            <span>S/F-110 · Sin formulario</span>
+            <input type="number" min="0" step="0.01" name="monto_trimestral_sin_f110" value="{{ tarifa.monto_trimestral_sin_f110|unlocalize }}" placeholder="0.00">
+          </div>
+          <div class="tarifa-input-box">
+            <span>C/F-110 · Con formulario</span>
+            <input type="number" min="0" step="0.01" name="monto_trimestral_con_f110" value="{{ tarifa.monto_trimestral_con_f110|unlocalize }}" placeholder="0.00">
+          </div>
+        </div>
+
+        <h3 class="tarifa-section-title">Honorario anual (Bs)</h3>
+        <div class="tarifa-grid-inputs">
+          <div class="tarifa-input-box">
+            <span>S/M · Sin movimiento</span>
+            <input type="number" min="0" step="0.01" name="monto_anual_sin_movimiento" value="{{ tarifa.monto_anual_sin_movimiento|unlocalize }}" placeholder="0.00">
+          </div>
+          <div class="tarifa-input-box">
+            <span>C/M · Con movimiento</span>
+            <input type="number" min="0" step="0.01" name="monto_anual_con_movimiento" value="{{ tarifa.monto_anual_con_movimiento|unlocalize }}" placeholder="0.00">
+          </div>
+          <div class="tarifa-input-box">
+            <span>C/Auditoría</span>
+            <input type="number" min="0" step="0.01" name="monto_anual_auditoria" value="{{ tarifa.monto_anual_auditoria|unlocalize }}" placeholder="0.00">
+          </div>
+        </div>
+
+        <h3 class="tarifa-section-title">Servicio anual adicional (Bs)</h3>
         <div class="tarifa-grid-inputs">
           <div class="tarifa-input-box">
             <span>SEPREC anual</span>
-            <input type="number" min="0" step="0.01" name="extra_seprec" value="{{ tarifa.extra_seprec|default:'0.00'|unlocalize }}" placeholder="0.00">
+            <input type="number" min="0" step="0.01" name="extra_seprec" value="{{ tarifa.extra_seprec|unlocalize }}" placeholder="0.00"{% if not cliente.tiene_seprec %} disabled{% endif %}>
+            {% if cliente.tiene_seprec %}
+            <small class="client-field-help">Se sumará al cobro anual.</small>
+            {% else %}
+            <small class="client-field-help">El cliente no tiene SEPREC; el monto no se puede editar ni se cobrará.</small>
+            {% endif %}
           </div>
         </div>
 
         <div class="tarifa-total-card">
           <div>
-            <strong style="color:#1d4838; font-size:15px; display:block;">Total sugerido mensual:</strong>
-            <small style="color:#4d7061;">Base para generar honorarios mensuales; cada otra periodicidad usa su tarifa propia.</small>
+            <strong style="color:#1d4838; font-size:15px; display:block;">Modalidad variable por período</strong>
+            <small style="color:#4d7061;">Al generar cada cobro se elegirá la modalidad que corresponda a este cliente y período.</small>
           </div>
-          <strong id="tarifa-total-sugerido" style="font-size:20px; color:#173d32;">Bs {{ tarifa.total_mensual_sugerido }}</strong>
         </div>
 
         <label class="client-field">
@@ -535,6 +556,7 @@
               <td>
                 <strong>{{ cobro.concepto }}</strong>
                 <small style="display:block; color:#65746b;">{{ cobro.get_periodo_tipo_display }} {{ cobro.anio }}</small>
+                {% include 'honorarios/partials/historial_amortizaciones.html' with cobro=cobro %}
               </td>
               <td>Bs {{ cobro.monto_total|floatformat:2 }}</td>
               <td>Bs {{ cobro.monto_pagado|floatformat:2 }}</td>
@@ -585,6 +607,7 @@
               <td>
                 <strong>{{ cobro.concepto }}</strong>
                 <small style="display:block; color:#65746b;">{{ cobro.get_periodo_tipo_display }} {{ cobro.anio }}</small>
+                {% include 'honorarios/partials/historial_amortizaciones.html' with cobro=cobro %}
               </td>
               <td>Bs {{ cobro.monto_total|floatformat:2 }}</td>
               <td>Bs {{ cobro.monto_pagado|floatformat:2 }}</td>

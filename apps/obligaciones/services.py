@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.clientes.models import Cliente
-from apps.honorarios.services import generar_cobro_periodo
+from apps.honorarios.models import CobroHonorario
 from apps.historial.models import EntradaHistorial
 from apps.historial.services import registrar_historial
 from apps.tareas.models import Tarea
@@ -127,6 +127,25 @@ def calcular_vencimiento(tipo, cliente, periodo_fin, dias_no_laborables=()):
 	return _siguiente_habil(date(mes_destino.year, mes_destino.month, dia), dias_no_laborables)
 
 
+def _vincular_cobro_existente(obligacion):
+	if obligacion.tipo.periodicidad not in (
+		CobroHonorario.Periodicidad.MENSUAL,
+		CobroHonorario.Periodicidad.TRIMESTRAL,
+		CobroHonorario.Periodicidad.ANUAL,
+	):
+		return
+	cobro = CobroHonorario.objects.filter(
+		cliente_id=obligacion.cliente_id,
+		periodo_tipo=obligacion.tipo.periodicidad,
+		anio=obligacion.anio,
+		periodo_numero=obligacion.periodo_numero,
+		tipo_ingreso=CobroHonorario.TipoIngreso.RECURRENTE,
+	).first()
+	if cobro:
+		obligacion.cobro = cobro
+		obligacion.save(update_fields=('cobro',))
+
+
 @transaction.atomic
 def generar_obligaciones(periodicidad, anio, numero, cliente_id=None, usuario=None):
 	configuraciones_consulta = (
@@ -148,7 +167,6 @@ def generar_obligaciones(periodicidad, anio, numero, cliente_id=None, usuario=No
 	creadas = 0
 	existentes = 0
 	tareas_creadas = 0
-	cobros_creados = 0
 	sin_vigencia = 0
 	errores = []
 
@@ -177,6 +195,7 @@ def generar_obligaciones(periodicidad, anio, numero, cliente_id=None, usuario=No
 			},
 		)
 		_, tarea_creada = Tarea.objects.get_or_create(obligacion=obligacion)
+		_vincular_cobro_existente(obligacion)
 		if creada:
 			registrar_historial(
 				cliente=cliente,
@@ -197,23 +216,14 @@ def generar_obligaciones(periodicidad, anio, numero, cliente_id=None, usuario=No
 				titulo=f'Tarea creada: {tipo.nombre}',
 				descripcion=obligacion.periodo_etiqueta,
 			)
-		_, cobro_creado = generar_cobro_periodo(
-			cliente,
-			periodicidad,
-			anio,
-			numero,
-			usuario=usuario,
-		)
 		creadas += int(creada)
 		existentes += int(not creada)
 		tareas_creadas += int(tarea_creada)
-		cobros_creados += int(cobro_creado)
 
 	return {
 		'creadas': creadas,
 		'existentes': existentes,
 		'tareas_creadas': tareas_creadas,
-		'cobros_creados': cobros_creados,
 		'sin_vigencia': sin_vigencia,
 		'errores': errores,
 	}

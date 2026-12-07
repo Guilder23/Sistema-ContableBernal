@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import urlencode
@@ -533,9 +533,12 @@ def detalle(request, cliente_id):
 	)
 	tarifa, _ = TarifaCliente.objects.get_or_create(cliente=cliente)
 	cobros_honorarios = list(
-		cliente.cobros_honorarios.prefetch_related('pagos').order_by(
-			'-anio', '-periodo_numero', '-creado_en',
-		)
+		cliente.cobros_honorarios.prefetch_related(
+			Prefetch(
+				'pagos',
+				queryset=PagoHonorario.objects.select_related('registrado_por').order_by('-fecha_pago', '-creado_en'),
+			),
+		).order_by('-anio', '-periodo_numero', '-creado_en')
 	)
 	total_cobros_pendientes = sum(
 		(

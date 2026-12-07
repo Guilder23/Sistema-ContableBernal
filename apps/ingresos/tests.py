@@ -29,6 +29,7 @@ class IngresosTests(TestCase):
 			fecha_pago=date(2026, 10, 8),
 			numero_recibo='REC-ING-01',
 			metodo_pago=PagoHonorario.MetodoPago.EFECTIVO,
+			registrado_por=self.admin,
 		)
 		self.client.force_login(self.admin)
 
@@ -39,13 +40,16 @@ class IngresosTests(TestCase):
 		self.assertEqual(respuesta.context['total_pendiente'], 200)
 		self.assertContains(respuesta, 'REC-ING-01')
 		self.assertContains(respuesta, 'Honorarios octubre')
+		self.assertContains(respuesta, '08/10/2026')
+		self.assertContains(respuesta, 'admin_ingresos_page')
 
 	def test_carga_assets_homonimos_y_modales(self):
 		respuesta = self.client.get(reverse('ingresos:index'))
-		self.assertContains(respuesta, 'css/ingresos/ingresos.css')
-		self.assertContains(respuesta, 'js/ingresos/ingresos.js')
-		self.assertContains(respuesta, 'css/ingresos/modals/registrar_pago.css')
-		self.assertContains(respuesta, 'js/ingresos/modals/registrar_pago.js')
+		contenido = respuesta.content.decode()
+		self.assertRegex(contenido, r'/static/css/ingresos/ingresos\.[a-f0-9]+\.css')
+		self.assertRegex(contenido, r'/static/js/ingresos/ingresos\.[a-f0-9]+\.js')
+		self.assertRegex(contenido, r'/static/css/ingresos/modals/registrar_pago\.[a-f0-9]+\.css')
+		self.assertRegex(contenido, r'/static/js/ingresos/modals/registrar_pago\.[a-f0-9]+\.js')
 		self.assertContains(respuesta, 'id="modal-registrar-pago"')
 		self.assertNotContains(respuesta, 'modal-cobro-extra')
 		self.assertNotContains(respuesta, 'Crear cobro extra')
