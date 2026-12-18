@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.clientes.models import Cliente
-from apps.honorarios.models import CobroHonorario, PagoHonorario
+from apps.honorarios.models import CobroHonorario, PagoHonorario, ReciboIngreso
 
 
 class IngresosTests(TestCase):
@@ -71,6 +71,111 @@ class IngresosTests(TestCase):
 		contenido = respuesta.content.decode()
 		self.assertEqual(contenido.count('class="income-history-button"'), 2)
 		self.assertRegex(contenido, r'<button(?=[^>]*class="income-history-button")(?=[^>]*disabled)[^>]*>')
+
+	def test_registra_un_recibo_consolidado_y_distribuye_abonos_por_cuenta(self):
+		extraordinario = CobroHonorario.objects.create(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.EXTRA,
+			tipo_ingreso=CobroHonorario.TipoIngreso.EXTRAORDINARIO,
+			anio=2026,
+			periodo_numero=12,
+			concepto='Certificado extraordinario',
+			monto_base=Decimal('50.00'),
+			monto_total=Decimal('50.00'),
+			fecha_vencimiento=date(2026, 12, 31),
+		)
+		trimestral = CobroHonorario.objects.create(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.TRIMESTRAL,
+			anio=2026,
+			periodo_numero=4,
+			concepto='Honorarios trimestrales',
+			monto_base=Decimal('300.00'),
+			monto_total=Decimal('300.00'),
+		)
+		cobro_anterior = CobroHonorario.objects.create(
+			cliente=self.cliente,
+			periodo_tipo=CobroHonorario.Periodicidad.ANUAL,
+			anio=2025,
+			periodo_numero=0,
+			concepto='Honorarios anuales anteriores',
+			monto_base=Decimal('75.00'),
+			monto_total=Decimal('75.00'),
+		)
+
+		respuesta = self.client.post(
+			reverse('ingresos:cobrar_cliente', args=[self.cliente.pk]),
+			{
+				'cobro_ids': [str(self.cobro.pk), str(extraordinario.pk), str(trimestral.pk)],
+				f'monto_{self.cobro.pk}': '200.00',
+				f'monto_{extraordinario.pk}': '25.00',
+				f'monto_{trimestral.pk}': '100.00',
+				'numero_recibo': 'REC-MULTI-01',
+				'fecha_pago': '2026-12-18',
+				'metodo_pago': PagoHonorario.MetodoPago.EFECTIVO,
+				'observaciones': 'Pago de varias cuentas',
+			},
+		)
+
+		recibo = ReciboIngreso.objects.get(numero_recibo='REC-MULTI-01')
+		self.assertRedirects(respuesta, '/ingresos/?vista=clientes', fetch_redirect_response=False)
+		self.assertEqual(recibo.monto_total, Decimal('325.00'))
+		self.assertEqual(recibo.aplicaciones.count(), 3)
+		self.cobro.refresh_from_db()
+		extraordinario.refresh_from_db()
+		trimestral.refresh_from_db()
+		self.assertEqual(self.cobro.estado, CobroHonorario.Estado.PAGADO)
+		self.assertEqual(self.cobro.saldo_pendiente, Decimal('0.00'))
+		self.assertEqual(extraordinario.saldo_pendiente, Decimal('25.00'))
+		self.assertEqual(trimestral.saldo_pendiente, Decimal('200.00'))
+		self.assertEqual(cobro_anterior.saldo_pendiente, Decimal('75.00'))
+
+		resumen = self.client.get(reverse('ingresos:index'), {'anio': 2026, 'vista': 'clientes'})
+		self.assertEqual(resumen.context['total_recibos'], 1)
+		self.assertEqual(resumen.context['total_ingresos_anio'], Decimal('425.00'))
+		self.assertEqual(resumen.context['total_operaciones_ingreso'], 2)
+		self.assertEqual(len(resumen.context['clientes_consolidados']), 1)
+		self.assertEqual(resumen.context['clientes_consolidados'][0]['cantidad_cobros'], 3)
+		self.assertEqual(
+			resumen.context['clientes_consolidados'][0]['saldo_pendiente'],
+			Decimal('300.00'),
+		)
+		self.assertContains(resumen, 'REC-MULTI-01')
+		historiales = self.client.get(reverse('ingresos:index'), {'anio': 2026, 'vista': 'cuentas'})
+		self.assertEqual(
+			historiales.content.decode().count('Número de recibo:</strong> REC-MULTI-01'),
+			3,
+		)
+
+	def test_pestana_por_cliente_muestra_el_modal_consolidado_y_sus_assets(self):
+		respuesta = self.client.get(reverse('ingresos:index'), {'vista': 'clientes'})
+
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertContains(respuesta, 'data-open-consolidated-modal')
+		self.assertContains(respuesta, 'id="modal-cobro-consolidado-')
+		self.assertContains(respuesta, 'Honorarios octubre')
+		self.assertContains(respuesta, 'name="numero_recibo"')
+		self.assertContains(respuesta, 'data-allocation-total')
+		self.assertContains(respuesta, 'css/ingresos/modals/cobrar_consolidado')
+		self.assertContains(respuesta, 'js/ingresos/modals/cobrar_consolidado')
+
+	def test_cobro_consolidado_rechaza_abono_superior_al_saldo_sin_guardar_recibo(self):
+		respuesta = self.client.post(
+			reverse('ingresos:cobrar_cliente', args=[self.cliente.pk]),
+			{
+				'cobro_ids': [str(self.cobro.pk)],
+				f'monto_{self.cobro.pk}': '200.01',
+				'numero_recibo': 'REC-EXCESO',
+				'fecha_pago': '2026-12-18',
+				'metodo_pago': PagoHonorario.MetodoPago.EFECTIVO,
+			},
+			follow=True,
+		)
+
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertContains(respuesta, 'no puede superar su saldo')
+		self.assertFalse(ReciboIngreso.objects.filter(numero_recibo='REC-EXCESO').exists())
+		self.assertEqual(self.cobro.pagos.count(), 1)
 
 	def test_carga_assets_homonimos_y_modales(self):
 		respuesta = self.client.get(reverse('ingresos:index'))

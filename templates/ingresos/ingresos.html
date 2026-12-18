@@ -6,6 +6,9 @@
 <link rel="stylesheet" href="{% static 'css/clientes/clientes.css' %}">
 <link rel="stylesheet" href="{% static 'css/ingresos/ingresos.css' %}">
 <link rel="stylesheet" href="{% static 'css/ingresos/modals/registrar_pago.css' %}">
+{% if vista == 'clientes' and puede_gestionar %}
+<link rel="stylesheet" href="{% static 'css/ingresos/modals/cobrar_consolidado.css' %}">
+{% endif %}
 {% endblock %}
 {% block content %}
 <section class="page-heading clients-heading income-heading">
@@ -14,21 +17,30 @@
 
 <section class="income-kpis" aria-label="Resumen de ingresos">
   <article><span>Recibido en {{ hoy|date:'F' }}</span><strong>Bs {{ total_ingresos_mes|floatformat:2 }}</strong><small>Pagos registrados este mes</small></article>
-  <article><span>Recibido en {{ anio }}</span><strong>Bs {{ total_ingresos_anio|floatformat:2 }}</strong><small>{{ total_pagos|add:total_pagos_servicios }} pago{{ total_pagos|add:total_pagos_servicios|pluralize:"s" }} entre honorarios y trámites</small></article>
+  <article><span>Recibido en {{ anio }}</span><strong>Bs {{ total_ingresos_anio|floatformat:2 }}</strong><small>{{ total_operaciones_ingreso }} registro{{ total_operaciones_ingreso|pluralize:"s" }} entre recibos, abonos y trámites</small></article>
   <article><span>Cobros generados</span><strong>Bs {{ total_cargos|floatformat:2 }}</strong><small>{{ total_cobros }} cuenta{{ total_cobros|pluralize:"s" }} de {{ anio }}</small></article>
   <article class="income-kpi--pending"><span>Saldo por cobrar</span><strong>Bs {{ total_pendiente|floatformat:2 }}</strong><small>Saldo pendiente de amortización</small></article>
 </section>
 
 <section class="clients-toolbar surface income-toolbar">
-  <form method="get" class="clients-filter">
-    <label class="client-search"><span>Buscar</span><span class="search-input"><input type="search" name="q" value="{{ busqueda }}" placeholder="Cliente, concepto o recibo"></span></label>
+  <form method="get" class="clients-filter {% if vista == 'clientes' %}income-filter--consolidated{% endif %}">
+    <input type="hidden" name="vista" value="{{ vista }}">
+    <label class="client-search"><span>Buscar</span><span class="search-input"><input type="search" name="q" value="{{ busqueda }}" placeholder="{% if vista == 'clientes' %}Cliente{% else %}Cliente, concepto o recibo{% endif %}"></span></label>
     <label><span>Año</span><input type="number" name="anio" min="2000" max="2200" value="{{ anio }}"></label>
+    {% if vista == 'cuentas' %}
     <label><span>Estado del cobro</span><select name="estado"><option value="">Todos</option>{% for value, label in estados %}<option value="{{ value }}" {% if estado_filtro == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label><span>Origen</span><select name="origen"><option value="">Todos</option>{% for value, label in origenes %}<option value="{{ value }}" {% if origen_filtro == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    {% endif %}
     <button class="button button--quiet" type="submit">Filtrar</button>
   </form>
 </section>
 
+<nav class="income-view-tabs" aria-label="Vista de cuentas por cobrar">
+  <a href="?{% if tab_query_string %}{{ tab_query_string }}&amp;{% endif %}vista=cuentas" {% if vista == 'cuentas' %}aria-current="page"{% endif %}>Por cuenta</a>
+  <a href="?{% if client_tab_query_string %}{{ client_tab_query_string }}&amp;{% endif %}vista=clientes" {% if vista == 'clientes' %}aria-current="page"{% endif %}>Consolidado por cliente</a>
+</nav>
+
+{% if vista == 'cuentas' %}
 <section class="clients-table-wrap surface income-table-wrap" aria-label="Cuentas por cobrar">
   <div class="clients-table-heading"><h2>Cuentas por cobrar</h2><span>Los cobros recurrentes se generan por cliente y período desde Honorarios.</span></div>
   <div class="clients-table-scroll"><table class="clients-table income-table">
@@ -50,14 +62,63 @@
   </table></div>
   {% if cobros_page.paginator.num_pages > 1 %}<nav class="pagination income-pagination" aria-label="Paginación de cuentas"><span>Página {{ cobros_page.number }} de {{ cobros_page.paginator.num_pages }}</span><div>{% if cobros_page.has_previous %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_cobros={{ cobros_page.previous_page_number }}" aria-label="Página anterior">‹</a>{% endif %}{% if cobros_page.has_next %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_cobros={{ cobros_page.next_page_number }}" aria-label="Página siguiente">›</a>{% endif %}</div></nav>{% endif %}
 </section>
+{% else %}
+<section class="clients-table-wrap surface income-table-wrap" aria-label="Consolidado de cuentas por cliente">
+  <div class="clients-table-heading">
+    <h2>Consolidado por cliente</h2>
+    <span>Saldo pendiente de todas las cuentas y períodos, incluidos años anteriores.</span>
+  </div>
+  <div class="clients-table-scroll">
+    <table class="clients-table income-table">
+      <thead><tr><th>Cliente</th><th>Cuentas pendientes</th><th>Total facturado</th><th>Amortizado</th><th>Saldo pendiente</th><th>Acciones</th></tr></thead>
+      <tbody>
+        {% for grupo in clientes_consolidados %}
+        <tr>
+          <td><strong>{{ grupo.cliente.nombre }}</strong>{% if grupo.cliente.razon_social %}<small class="income-subline">{{ grupo.cliente.razon_social }}</small>{% endif %}</td>
+          <td>{{ grupo.cantidad_cobros }}</td>
+          <td>Bs {{ grupo.total_cargos|floatformat:2 }}</td>
+          <td>Bs {{ grupo.total_amortizado|floatformat:2 }}</td>
+          <td><strong>Bs {{ grupo.saldo_pendiente|floatformat:2 }}</strong></td>
+          <td>{% if puede_gestionar %}<button class="button button--primary income-pay-button" type="button" data-open-consolidated-modal data-modal-id="modal-cobro-consolidado-{{ grupo.cliente.pk }}">Cobrar</button>{% else %}<span class="client-muted">Solo lectura</span>{% endif %}</td>
+        </tr>
+        {% empty %}<tr><td colspan="6" class="clients-empty">No hay clientes con saldos pendientes.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if puede_gestionar %}
+    {% for grupo in clientes_consolidados %}
+    {% include 'ingresos/modals/cobrar_consolidado.html' with grupo=grupo hoy=hoy metodos_pago=metodos_pago %}
+    {% endfor %}
+  {% endif %}
+  {% if clientes_page.paginator.num_pages > 1 %}<nav class="pagination income-pagination" aria-label="Paginación del consolidado"><span>Página {{ clientes_page.number }} de {{ clientes_page.paginator.num_pages }}</span><div>{% if clientes_page.has_previous %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_clientes={{ clientes_page.previous_page_number }}" aria-label="Página anterior">‹</a>{% endif %}{% if clientes_page.has_next %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_clientes={{ clientes_page.next_page_number }}" aria-label="Página siguiente">›</a>{% endif %}</div></nav>{% endif %}
+</section>
+{% endif %}
+
+<section class="clients-table-wrap surface income-table-wrap" aria-label="Recibos consolidados">
+  <div class="clients-table-heading"><h2>Recibos consolidados</h2><span>{{ total_recibos }} recibo{{ total_recibos|pluralize:"s" }} en {{ anio }}</span></div>
+  <div class="clients-table-scroll"><table class="clients-table income-table">
+    <thead><tr><th>Fecha</th><th>Cliente / conceptos</th><th>Recibo</th><th>Forma de pago</th><th>Registrado por</th><th>Total recibido</th></tr></thead>
+    <tbody>{% for recibo in recibos %}
+      <tr>
+        <td>{{ recibo.fecha_pago|date:'d/m/Y' }}</td>
+        <td><strong>{{ recibo.cliente.nombre }}</strong>{% for aplicacion in recibo.aplicaciones.all %}<small class="income-subline">{{ aplicacion.cobro.concepto }} · Bs {{ aplicacion.monto|floatformat:2 }}</small>{% endfor %}</td>
+        <td>{{ recibo.numero_recibo }}{% if recibo.comprobante %}<small class="income-subline"><a href="{{ recibo.comprobante.url }}" target="_blank" rel="noopener">Ver comprobante</a></small>{% endif %}</td>
+        <td>{{ recibo.get_metodo_pago_display }}</td>
+        <td>{% if recibo.registrado_por %}{{ recibo.registrado_por.get_full_name|default:recibo.registrado_por.username }}{% else %}—{% endif %}</td>
+        <td><strong>Bs {{ recibo.monto_total|floatformat:2 }}</strong></td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="clients-empty">No hay recibos consolidados para el año seleccionado.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if recibos_page.paginator.num_pages > 1 %}<nav class="pagination income-pagination" aria-label="Paginación de recibos"><span>Página {{ recibos_page.number }} de {{ recibos_page.paginator.num_pages }}</span><div>{% if recibos_page.has_previous %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_recibos={{ recibos_page.previous_page_number }}" aria-label="Página anterior">‹</a>{% endif %}{% if recibos_page.has_next %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_recibos={{ recibos_page.next_page_number }}" aria-label="Página siguiente">›</a>{% endif %}</div></nav>{% endif %}
+</section>
 
 <section class="clients-table-wrap surface income-table-wrap" aria-label="Ingresos recibidos">
-  <div class="clients-table-heading"><h2>Pagos de honorarios</h2><span>{{ total_pagos }} pago{{ total_pagos|pluralize:"s" }} · solo dinero cobrado</span></div>
+  <div class="clients-table-heading"><h2>Abonos individuales de honorarios</h2><span>{{ pagos_individuales_count }} abono{{ pagos_individuales_count|pluralize:"s" }} · solo dinero cobrado</span></div>
   <div class="clients-table-scroll"><table class="clients-table income-table">
     <thead><tr><th>Fecha</th><th>Cliente / concepto</th><th>Recibo</th><th>Forma de pago</th><th>Registrado por</th><th>Monto recibido</th></tr></thead>
     <tbody>{% for pago in pagos %}
       <tr{% if pago.cobro.tipo_ingreso == 'extraordinario' %} class="cobro-row--extraordinario"{% endif %}><td>{{ pago.fecha_pago|date:'d/m/Y' }}</td><td><strong>{{ pago.cobro.cliente.nombre }}</strong>{% if pago.cobro.obligaciones.all %}<small class="income-subline">{% for obligacion in pago.cobro.obligaciones.all %}{{ obligacion.tipo.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>{% endif %}<small class="income-subline">{{ pago.cobro.concepto }}</small></td><td>{{ pago.numero_recibo|default:'—' }}</td><td>{{ pago.get_metodo_pago_display }}</td><td>{% if pago.registrado_por %}{{ pago.registrado_por.get_full_name|default:pago.registrado_por.username }}{% else %}—{% endif %}</td><td><strong>Bs {{ pago.monto|floatformat:2 }}</strong></td></tr>
-    {% empty %}<tr><td colspan="6" class="clients-empty">No hay pagos recibidos para el año seleccionado.</td></tr>{% endfor %}</tbody>
+    {% empty %}<tr><td colspan="6" class="clients-empty">No hay abonos individuales para el año seleccionado.</td></tr>{% endfor %}</tbody>
   </table></div>
   {% if pagos_page.paginator.num_pages > 1 %}<nav class="pagination income-pagination" aria-label="Paginación de ingresos"><span>Página {{ pagos_page.number }} de {{ pagos_page.paginator.num_pages }}</span><div>{% if pagos_page.has_previous %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_pagos={{ pagos_page.previous_page_number }}" aria-label="Página anterior">‹</a>{% endif %}{% if pagos_page.has_next %}<a class="page-arrow" href="?{% if query_string %}{{ query_string }}&amp;{% endif %}page_pagos={{ pagos_page.next_page_number }}" aria-label="Página siguiente">›</a>{% endif %}</div></nav>{% endif %}
 </section>
@@ -80,5 +141,8 @@
 {% endblock %}
 {% block page_js %}
 <script defer src="{% static 'js/ingresos/ingresos.js' %}"></script>
+{% if vista == 'clientes' and puede_gestionar %}
+<script defer src="{% static 'js/ingresos/modals/cobrar_consolidado.js' %}"></script>
+{% endif %}
 {% if puede_gestionar %}<script defer src="{% static 'js/ingresos/modals/registrar_pago.js' %}"></script>{% endif %}
 {% endblock %}

@@ -1,0 +1,50 @@
+{% load l10n %}
+<section class="consolidated-payment-modal" id="modal-cobro-consolidado-{{ grupo.cliente.pk }}" role="dialog" aria-modal="true" aria-labelledby="modal-cobro-consolidado-title-{{ grupo.cliente.pk }}" hidden>
+  <div class="consolidated-payment-modal__backdrop" data-close-consolidated-modal></div>
+  <div class="consolidated-payment-modal__panel" tabindex="-1">
+    <header class="consolidated-payment-modal__header">
+      <div>
+        <p class="eyebrow">RECIBO ÚNICO · VARIAS CUENTAS</p>
+        <h2 id="modal-cobro-consolidado-title-{{ grupo.cliente.pk }}">Cobro consolidado</h2>
+        <p>{{ grupo.cliente.nombre }}{% if grupo.cliente.razon_social %} · {{ grupo.cliente.razon_social }}{% endif %}</p>
+      </div>
+      <button class="consolidated-payment-modal__close" type="button" data-close-consolidated-modal aria-label="Cerrar">Cerrar</button>
+    </header>
+
+    <form method="post" action="{% url 'ingresos:cobrar_cliente' cliente_id=grupo.cliente.pk %}" enctype="multipart/form-data" class="consolidated-payment-form" data-consolidated-payment-form>
+      {% csrf_token %}
+      <p class="consolidated-payment-form__help">Selecciona los conceptos incluidos y distribuye el pago sin superar el saldo de cada cuenta.</p>
+      <div class="clients-table-scroll">
+        <table class="clients-table consolidated-payment-table">
+          <thead><tr><th>Incluir</th><th>Concepto / período</th><th>Saldo</th><th>Aplicar</th></tr></thead>
+          <tbody>
+            {% for cuenta in grupo.cuentas %}
+            <tr data-allocation-row>
+              <td><input type="checkbox" name="cobro_ids" value="{{ cuenta.cobro.pk }}" data-allocation-toggle aria-label="Incluir {{ cuenta.cobro.concepto }}"></td>
+              <td>{% if cuenta.cobro.obligaciones.all %}<strong>{% for obligacion in cuenta.cobro.obligaciones.all %}{{ obligacion.tipo.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong><small class="income-subline">{{ cuenta.cobro.concepto }}</small>{% else %}<strong>{{ cuenta.cobro.concepto }}</strong>{% endif %}<small class="income-subline">{{ cuenta.cobro.get_periodo_tipo_display }} · {{ cuenta.cobro.anio }}{% if cuenta.cobro.periodo_numero %} / {{ cuenta.cobro.periodo_numero }}{% endif %}</small></td>
+              <td>Bs {{ cuenta.saldo|floatformat:2 }}</td>
+              <td><input class="consolidated-payment-form__amount" type="number" name="monto_{{ cuenta.cobro.pk }}" min="0.01" max="{{ cuenta.saldo|unlocalize }}" step="0.01" value="{{ cuenta.saldo|unlocalize }}" data-allocation-amount aria-label="Monto para {{ cuenta.cobro.concepto }}" required disabled></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><th colspan="3">Total del recibo</th><th>Bs <output data-allocation-total>0.00</output></th></tr></tfoot>
+        </table>
+      </div>
+      <p class="consolidated-payment-form__error" data-allocation-error role="alert" hidden></p>
+
+      <div class="consolidated-payment-form__fields">
+        <label class="income-form__field"><span>Número de recibo <b>*</b></span><input name="numero_recibo" maxlength="60" required></label>
+        <label class="income-form__field"><span>Fecha de pago <b>*</b></span><input type="date" name="fecha_pago" value="{{ hoy|date:'Y-m-d' }}" required></label>
+        <label class="income-form__field"><span>Forma de pago <b>*</b></span><select name="metodo_pago" required>{% for value, label in metodos_pago %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+        <label class="income-form__field"><span>Comprobante</span><input type="file" name="comprobante" accept="image/*,.pdf"></label>
+        <label class="income-form__field consolidated-payment-form__wide"><span>Observaciones</span><textarea name="observaciones" rows="2"></textarea></label>
+      </div>
+
+      <p class="consolidated-payment-form__note">Se guardará un recibo y un abono separado por cada cuenta seleccionada.</p>
+      <footer class="consolidated-payment-form__footer">
+        <button class="button button--quiet" type="button" data-close-consolidated-modal>Cancelar</button>
+        <button class="button button--primary" type="submit">Registrar recibo único</button>
+      </footer>
+    </form>
+  </div>
+</section>
