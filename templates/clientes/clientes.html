@@ -65,7 +65,7 @@
     <span>{{ total_clientes }} cliente{{ total_clientes|pluralize:"s" }}{% if page_obj.paginator.count %} · {{ page_obj.start_index }}–{{ page_obj.end_index }}{% endif %}</span>
   </div>
   <div class="clients-table-scroll">
-    <table class="clients-table">
+    <table class="clients-table clients-table--directory">
       <thead>
         <tr>
           <th>Cliente</th>
