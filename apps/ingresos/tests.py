@@ -52,6 +52,42 @@ class IngresosTests(TestCase):
 		contenido = respuesta.content.decode()
 		self.assertLess(contenido.index('>Amortizar</button>'), contenido.index('class="income-history-button"'))
 
+	def test_cuentas_y_consolidado_ordenan_por_nit_y_muestran_el_nit(self):
+		cobros = [self.cobro]
+		for digito in (9, 0, 2):
+			cliente = Cliente.objects.create(
+				nombre=f'Cliente con NIT terminado en {digito}',
+				nit=f'12345678-{digito}',
+			)
+			cobros.append(CobroHonorario.objects.create(
+				cliente=cliente,
+				periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
+				anio=2026,
+				periodo_numero=digito + 1,
+				concepto=f'Honorarios NIT {digito}',
+				monto_total=Decimal('100.00'),
+			))
+		cobros_ordenados = sorted(cobros, key=lambda cobro: int(cobro.cliente.nit[-1]))
+		clientes_ordenados = [cobro.cliente_id for cobro in cobros_ordenados]
+
+		cuentas = self.client.get(reverse('ingresos:index'), {'anio': 2026})
+
+		self.assertEqual(
+			[cobro.pk for cobro in cuentas.context['cobros']],
+			[cobro.pk for cobro in cobros_ordenados],
+		)
+		for cobro in cobros:
+			self.assertContains(cuentas, f'NIT: {cobro.cliente.nit}')
+
+		consolidado = self.client.get(reverse('ingresos:index'), {'anio': 2026, 'vista': 'clientes'})
+
+		self.assertEqual(
+			[grupo['cliente'].pk for grupo in consolidado.context['clientes_consolidados']],
+			clientes_ordenados,
+		)
+		for cobro in cobros:
+			self.assertContains(consolidado, f'NIT: {cobro.cliente.nit}')
+
 	def test_muestra_el_icono_deshabilitado_si_el_cobro_no_tiene_pagos(self):
 		cliente_sin_pagos = Cliente.objects.create(nombre='Empresa sin pagos', nit='ING-002')
 		CobroHonorario.objects.create(

@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Prefetch, Q, Sum
+from django.db.models import Case, IntegerField, Prefetch, Q, Sum, Value, When
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -18,6 +18,17 @@ from apps.historial.models import EntradaHistorial
 from apps.historial.services import registrar_historial
 from apps.honorarios.models import CobroHonorario, PagoHonorario, ReciboIngreso
 from apps.servicios.models import PagoServicioTramite, ServicioTramite
+
+
+def _ultimo_digito_nit():
+	return Case(
+		*(
+			When(cliente__nit__regex=rf'{digito}[^0-9]*$', then=Value(digito))
+			for digito in range(10)
+		),
+		default=Value(10),
+		output_field=IntegerField(),
+	)
 
 
 @login_required
@@ -54,12 +65,14 @@ def index(request):
 			Q(concepto__icontains=busqueda)
 			| Q(cliente__nombre__icontains=busqueda)
 			| Q(cliente__razon_social__icontains=busqueda)
+			| Q(cliente__nit__icontains=busqueda)
 		)
 		cobros = cobros.filter(consulta)
 		pagos = pagos.filter(
 			Q(cobro__concepto__icontains=busqueda)
 			| Q(cobro__cliente__nombre__icontains=busqueda)
 			| Q(cobro__cliente__razon_social__icontains=busqueda)
+			| Q(cobro__cliente__nit__icontains=busqueda)
 			| Q(numero_recibo__icontains=busqueda)
 			| Q(recibo__numero_recibo__icontains=busqueda)
 		)
@@ -102,7 +115,12 @@ def index(request):
 	pagos_individuales = pagos.filter(recibo__isnull=True)
 	pagos_page = Paginator(pagos_individuales.order_by('-fecha_pago', '-creado_en'), 20).get_page(request.GET.get('page_pagos'))
 	pagos_servicios_page = Paginator(pagos_servicios.order_by('-fecha_pago', '-creado_en'), 20).get_page(request.GET.get('page_pagos_servicios'))
-	cobros_page = Paginator(cobros.order_by('fecha_vencimiento', 'cliente__nombre'), 20).get_page(request.GET.get('page_cobros'))
+	cobros_page = Paginator(
+		cobros.annotate(nit_ultimo_digito=_ultimo_digito_nit()).order_by(
+			'nit_ultimo_digito', '-anio', '-periodo_numero', 'cliente__nombre',
+		),
+		20,
+	).get_page(request.GET.get('page_cobros'))
 	recibos = ReciboIngreso.objects.filter(aplicaciones__in=pagos).distinct().prefetch_related(
 		Prefetch(
 			'aplicaciones',
@@ -116,12 +134,14 @@ def index(request):
 		CobroHonorario.objects.select_related('cliente')
 		.prefetch_related('pagos')
 		.filter(estado__in=(CobroHonorario.Estado.PENDIENTE, CobroHonorario.Estado.PARCIAL))
-		.order_by('cliente__nombre', '-anio', '-periodo_numero', 'pk')
+		.annotate(nit_ultimo_digito=_ultimo_digito_nit())
+		.order_by('nit_ultimo_digito', 'cliente__nombre', '-anio', '-periodo_numero', 'pk')
 	)
 	if busqueda:
 		cobros_consolidados = cobros_consolidados.filter(
 			Q(cliente__nombre__icontains=busqueda)
 			| Q(cliente__razon_social__icontains=busqueda)
+			| Q(cliente__nit__icontains=busqueda)
 		)
 	for cobro in cobros_consolidados:
 		saldo = cobro.saldo_pendiente
