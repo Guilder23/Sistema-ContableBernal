@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.clientes.models import Cliente
+from apps.historial.models import EntradaHistorial
 from apps.honorarios.models import CobroHonorario, TarifaCliente
 from apps.tareas.models import Tarea
 
@@ -441,7 +442,7 @@ class ObligacionesIntegracionTests(TestCase):
 		listado = self.client.get(respuesta['Location'])
 		self.assertContains(listado, 'Cliente integrado')
 
-	def test_eliminar_obligacion_tambien_elimina_tarea_y_conserva_cobro(self):
+	def test_no_permite_eliminar_obligacion_con_cobro_y_conserva_tarea_vinculada(self):
 		cobro = CobroHonorario.objects.create(
 			cliente=self.cliente,
 			periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
@@ -462,21 +463,232 @@ class ObligacionesIntegracionTests(TestCase):
 		tarea = Tarea.objects.create(obligacion=obligacion)
 		self.client.force_login(self.usuario)
 		listado = self.client.get(reverse('obligaciones:index'))
-		self.assertContains(listado, 'data-open-obligation-delete')
-		self.assertContains(listado, '#trash')
+		self.assertContains(listado, 'Tiene un cobro de honorarios vinculado.')
+		self.assertNotContains(listado, 'data-open-obligation-delete')
 		self.assertNotContains(listado, 'onsubmit="return confirm(')
 		volver = f"{reverse('obligaciones:index')}?anio=2026"
 
 		respuesta = self.client.post(
 			reverse('obligaciones:eliminar', args=[obligacion.pk]),
 			{'volver': volver},
+			follow=True,
 		)
 
-		self.assertRedirects(respuesta, volver, fetch_redirect_response=False)
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertContains(respuesta, 'Tiene un cobro de honorarios vinculado.')
+		self.assertTrue(Obligacion.objects.filter(pk=obligacion.pk).exists())
+		self.assertTrue(Tarea.objects.filter(pk=tarea.pk).exists())
+		self.assertTrue(CobroHonorario.objects.filter(pk=cobro.pk).exists())
+		self.assertTrue(cobro.obligaciones.filter(pk=obligacion.pk).exists())
+
+	def test_eliminar_obligacion_sin_cobro_ni_actividad_elimina_su_tarea(self):
+		obligacion = Obligacion.objects.create(
+			cliente=self.cliente,
+			tipo=self.tipo,
+			anio=2026,
+			periodo_numero=8,
+			periodo_inicio=date(2026, 8, 1),
+			periodo_fin=date(2026, 8, 31),
+		)
+		tarea = Tarea.objects.create(obligacion=obligacion)
+		self.client.force_login(self.usuario)
+
+		respuesta = self.client.post(
+			reverse('obligaciones:eliminar', args=[obligacion.pk]),
+			{'volver': reverse('obligaciones:index')},
+		)
+
+		self.assertRedirects(respuesta, reverse('obligaciones:index'), fetch_redirect_response=False)
 		self.assertFalse(Obligacion.objects.filter(pk=obligacion.pk).exists())
 		self.assertFalse(Tarea.objects.filter(pk=tarea.pk).exists())
-		self.assertTrue(CobroHonorario.objects.filter(pk=cobro.pk).exists())
-		self.assertFalse(cobro.obligaciones.exists())
+
+	def test_no_permite_eliminar_obligacion_con_actividad_en_la_tarea(self):
+		obligacion = Obligacion.objects.create(
+			cliente=self.cliente,
+			tipo=self.tipo,
+			anio=2026,
+			periodo_numero=8,
+			periodo_inicio=date(2026, 8, 1),
+			periodo_fin=date(2026, 8, 31),
+		)
+		tarea = Tarea.objects.create(obligacion=obligacion, observaciones='Se inició la revisión.')
+		self.client.force_login(self.usuario)
+
+		respuesta = self.client.post(
+			reverse('obligaciones:eliminar', args=[obligacion.pk]),
+			{'volver': reverse('obligaciones:index')},
+			follow=True,
+		)
+
+		self.assertContains(respuesta, 'La tarea tiene comentarios o notas.')
+		self.assertTrue(Obligacion.objects.filter(pk=obligacion.pk).exists())
+		self.assertTrue(Tarea.objects.filter(pk=tarea.pk).exists())
+
+	def test_no_permite_eliminar_tarea_con_historial_antiguo_de_evidencia(self):
+		obligacion = Obligacion.objects.create(
+			cliente=self.cliente,
+			tipo=self.tipo,
+			anio=2026,
+			periodo_numero=8,
+			periodo_inicio=date(2026, 8, 1),
+			periodo_fin=date(2026, 8, 31),
+		)
+		tarea = Tarea.objects.create(obligacion=obligacion)
+		EntradaHistorial.objects.create(
+			cliente=self.cliente,
+			tipo_accion=EntradaHistorial.TipoAccion.DOCUMENTO,
+			seccion=EntradaHistorial.Seccion.DOCUMENTOS,
+			referencia=tarea.titulo,
+			titulo=f'Evidencia eliminada de tarea: {tarea.titulo}',
+		)
+		self.client.force_login(self.usuario)
+
+		listado = self.client.get(reverse('obligaciones:index'))
+		self.assertContains(listado, 'La tarea tiene evidencia registrada en su historial.')
+		self.assertContains(listado, 'Eliminar filtradas (0 de 1)')
+
+		respuesta = self.client.post(
+			reverse('obligaciones:eliminar', args=[obligacion.pk]),
+			{'volver': reverse('obligaciones:index')},
+			follow=True,
+		)
+
+		self.assertContains(respuesta, 'La tarea tiene evidencia registrada en su historial.')
+		self.assertTrue(Obligacion.objects.filter(pk=obligacion.pk).exists())
+		self.assertTrue(Tarea.objects.filter(pk=tarea.pk).exists())
+
+	def test_eliminar_obligaciones_seleccionadas_solo_elimina_las_marcadas(self):
+		seleccionada = Obligacion.objects.create(
+			cliente=self.cliente,
+			tipo=self.tipo,
+			anio=2026,
+			periodo_numero=8,
+			periodo_inicio=date(2026, 8, 1),
+			periodo_fin=date(2026, 8, 31),
+		)
+		no_seleccionada = Obligacion.objects.create(
+			cliente=self.cliente,
+			tipo=self.tipo,
+			anio=2026,
+			periodo_numero=9,
+			periodo_inicio=date(2026, 9, 1),
+			periodo_fin=date(2026, 9, 30),
+		)
+		tarea = Tarea.objects.create(obligacion=seleccionada)
+		self.client.force_login(self.usuario)
+		volver = f"{reverse('obligaciones:index')}?anio=2026&periodicidad=mensual"
+		listado = self.client.get(reverse('obligaciones:index'), {'anio': '2026', 'periodicidad': 'mensual'})
+		self.assertContains(listado, 'data-obligation-select-all')
+		self.assertContains(listado, 'name="obligacion_ids"')
+		self.assertContains(listado, 'Eliminar filtradas (2 de 2)')
+
+		respuesta = self.client.post(reverse('obligaciones:eliminar_masivo'), {
+			'modo': 'seleccionadas',
+			'obligacion_ids': [str(seleccionada.pk)],
+			'anio': '2026',
+			'periodicidad': 'mensual',
+			'volver': volver,
+		})
+
+		self.assertRedirects(respuesta, volver, fetch_redirect_response=False)
+		self.assertFalse(Obligacion.objects.filter(pk=seleccionada.pk).exists())
+		self.assertFalse(Tarea.objects.filter(pk=tarea.pk).exists())
+		self.assertTrue(Obligacion.objects.filter(pk=no_seleccionada.pk).exists())
+		self.assertTrue(EntradaHistorial.objects.filter(
+			cliente=self.cliente,
+			titulo=f'Obligación eliminada: {self.tipo.nombre}',
+		).exists())
+
+	def test_eliminar_resultados_filtrados_incluye_todas_las_paginas_y_respeta_filtros(self):
+		obligaciones_filtradas = []
+		cobro_asociado = None
+		tarea_asociada = None
+		tarea_con_actividad = None
+		for numero_cliente in range(41):
+			cliente = Cliente.objects.create(
+				nombre=f'Cliente masivo {numero_cliente:02d}',
+				nit=f'BULK-{numero_cliente:04d}',
+				actividad=Cliente.Actividad.COMERCIAL,
+			)
+			if numero_cliente == 0:
+				cobro_asociado = CobroHonorario.objects.create(
+					cliente=cliente,
+					periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
+					anio=2026,
+					periodo_numero=9,
+					concepto='Cobro conservado',
+					monto_total='100.00',
+				)
+			obligacion = Obligacion.objects.create(
+				cliente=cliente,
+				tipo=self.tipo,
+				cobro=cobro_asociado if numero_cliente == 0 else None,
+				anio=2026,
+				periodo_numero=9,
+				periodo_inicio=date(2026, 9, 1),
+				periodo_fin=date(2026, 9, 30),
+			)
+			obligaciones_filtradas.append(obligacion)
+			if numero_cliente == 0:
+				tarea_asociada = Tarea.objects.create(obligacion=obligacion)
+			elif numero_cliente == 1:
+				tarea_con_actividad = Tarea.objects.create(
+					obligacion=obligacion,
+					observaciones='Revisión iniciada.',
+				)
+
+		cliente_no_coincidente = Cliente.objects.create(
+			nombre='Cliente masivo de otro año',
+			nit='BULK-9999',
+			actividad=Cliente.Actividad.COMERCIAL,
+		)
+		obligacion_no_coincidente = Obligacion.objects.create(
+			cliente=cliente_no_coincidente,
+			tipo=self.tipo,
+			anio=2025,
+			periodo_numero=9,
+			periodo_inicio=date(2025, 9, 1),
+			periodo_fin=date(2025, 9, 30),
+		)
+		self.client.force_login(self.usuario)
+		volver = f"{reverse('obligaciones:index')}?q=Cliente%20masivo&anio=2026&periodicidad=mensual&periodo_numero=9&tipo={self.tipo.pk}&estado=pendiente&pagina=2"
+		listado_filtrado = self.client.get(reverse('obligaciones:index'), {
+			'q': 'Cliente masivo',
+			'anio': '2026',
+			'periodicidad': 'mensual',
+			'periodo_numero': '9',
+			'tipo': self.tipo.pk,
+			'estado': Obligacion.Estado.PENDIENTE,
+		})
+		self.assertContains(listado_filtrado, 'Eliminar filtradas (39 de 41)')
+
+		respuesta = self.client.post(reverse('obligaciones:eliminar_masivo'), {
+			'modo': 'filtradas',
+			'q': 'Cliente masivo',
+			'anio': '2026',
+			'periodicidad': 'mensual',
+			'periodo_numero': '9',
+			'tipo': str(self.tipo.pk),
+			'estado': Obligacion.Estado.PENDIENTE,
+			'volver': volver,
+		})
+
+		self.assertRedirects(respuesta, volver, fetch_redirect_response=False)
+		self.assertEqual(
+			Obligacion.objects.filter(pk__in=[obligacion.pk for obligacion in obligaciones_filtradas]).count(),
+			2,
+		)
+		self.assertTrue(Obligacion.objects.filter(pk=obligaciones_filtradas[0].pk).exists())
+		self.assertTrue(Obligacion.objects.filter(pk=obligaciones_filtradas[1].pk).exists())
+		self.assertTrue(Obligacion.objects.filter(pk=obligacion_no_coincidente.pk).exists())
+		self.assertTrue(Tarea.objects.filter(pk=tarea_asociada.pk).exists())
+		self.assertTrue(Tarea.objects.filter(pk=tarea_con_actividad.pk).exists())
+		cobro_asociado.refresh_from_db()
+		self.assertTrue(cobro_asociado.obligaciones.filter(pk=obligaciones_filtradas[0].pk).exists())
+		self.assertEqual(EntradaHistorial.objects.filter(
+			cliente__nombre__startswith='Cliente masivo',
+			titulo=f'Obligación eliminada: {self.tipo.nombre}',
+		).count(), 39)
 
 	def test_menu_y_paginas_separan_tipos_y_feriados_del_calendario(self):
 		self.client.force_login(self.usuario)

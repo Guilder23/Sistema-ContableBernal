@@ -1,10 +1,11 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
 
 from apps.clientes.models import Cliente
 from apps.usuarios.models import PerfilUsuario
 
-from .models import RegistroFinanciero
+from .models import RecuperacionGasto, RegistroFinanciero
 
 
 class GestionGastosTests(TestCase):
@@ -59,6 +60,51 @@ class GestionGastosTests(TestCase):
 		registro.refresh_from_db()
 		self.assertEqual(registro.estado_recuperacion, RegistroFinanciero.EstadoRecuperacion.RECUPERADO)
 		self.assertEqual(str(registro.saldo_por_recuperar), '0.00')
+
+	def test_admin_rechaza_recuperaciones_mayores_al_saldo(self):
+		registro = RegistroFinanciero.objects.create(
+			concepto='Recuperación administrada',
+			tipo=RegistroFinanciero.Tipo.EGRESO,
+			categoria=RegistroFinanciero.Categoria.OTRO,
+			monto='100.00',
+			recuperable=True,
+			cliente=self.cliente,
+		)
+		RecuperacionGasto.objects.create(registro=registro, monto='80.00')
+
+		respuesta = self.client.post(reverse('admin:gastos_recuperaciongasto_add'), {
+			'registro': registro.pk,
+			'monto': '30.00',
+			'fecha': '2026-10-10',
+			'comprobante': '',
+			'observaciones': '',
+		})
+
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertEqual(registro.recuperaciones.count(), 1)
+
+	def test_admin_actualiza_estado_al_completar_recuperacion(self):
+		registro = RegistroFinanciero.objects.create(
+			concepto='Recuperación completada por admin',
+			tipo=RegistroFinanciero.Tipo.EGRESO,
+			categoria=RegistroFinanciero.Categoria.OTRO,
+			monto='100.00',
+			recuperable=True,
+			cliente=self.cliente,
+		)
+
+		respuesta = self.client.post(reverse('admin:gastos_recuperaciongasto_add'), {
+			'registro': registro.pk,
+			'monto': '100.00',
+			'fecha': '2026-10-10',
+			'comprobante': '',
+			'observaciones': '',
+		})
+
+		self.assertEqual(respuesta.status_code, 302)
+		registro.refresh_from_db()
+		self.assertEqual(registro.estado_recuperacion, RegistroFinanciero.EstadoRecuperacion.RECUPERADO)
+		self.assertEqual(registro.recuperaciones.get().registrado_por, self.admin)
 
 	def test_no_permite_recuperar_mas_que_el_saldo(self):
 		registro = RegistroFinanciero.objects.create(

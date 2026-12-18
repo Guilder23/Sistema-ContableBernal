@@ -24,10 +24,23 @@
 {% include 'obligaciones/Modals/generar_obligaciones_modal.html' %}
 
 <section class="obligation-results" aria-labelledby="results-title">
-	<div class="obligation-results-heading"><div><p class="eyebrow">SEGUIMIENTO</p><h2 id="results-title">{{ total_periodo }} obligaciones · {{ pendientes_periodo }} pendientes · {{ vencidas_periodo }} vencidas</h2></div></div>
-	<div class="obligation-table-wrap"><table class="obligation-table"><thead><tr><th>Obligación</th><th>Cliente</th><th>Período</th><th>Vencimiento</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+	<div class="obligation-results-heading">
+		<div><p class="eyebrow">SEGUIMIENTO</p><h2 id="results-title">{{ total_periodo }} obligaciones · {{ pendientes_periodo }} pendientes · {{ vencidas_periodo }} vencidas</h2></div>
+		{% if puede_gestionar %}
+		<div class="obligation-bulk-actions">
+			<div><span data-obligation-selection-count>0 seleccionadas</span><small>Selección de esta página · {{ eliminables_periodo }} eliminables · {{ bloqueadas_periodo }} protegidas en los filtros.</small></div>
+			<button class="obligation-button obligation-button--danger" type="button" data-open-obligation-bulk-delete data-delete-mode="seleccionadas" data-delete-url="{% url 'obligaciones:eliminar_masivo' %}" aria-haspopup="dialog" aria-controls="obligation-delete-modal" aria-expanded="false" disabled>Eliminar seleccionadas</button>
+			<button class="obligation-button obligation-button--danger" type="button" data-open-obligation-bulk-delete data-delete-mode="filtradas" data-delete-url="{% url 'obligaciones:eliminar_masivo' %}" data-delete-count="{{ total_periodo }}" data-delete-eligible-count="{{ eliminables_periodo }}" data-delete-protected-count="{{ bloqueadas_periodo }}" aria-haspopup="dialog" aria-controls="obligation-delete-modal" aria-expanded="false" {% if not eliminables_periodo %}disabled{% endif %}>Eliminar filtradas ({{ eliminables_periodo }} de {{ total_periodo }})</button>
+		</div>
+		{% endif %}
+	</div>
+	<div class="obligation-table-wrap"><table class="obligation-table"><thead><tr>
+		{% if puede_gestionar %}<th class="obligation-select-heading"><input type="checkbox" data-obligation-select-all aria-label="Seleccionar obligaciones de esta página"></th>{% endif %}
+		<th>Obligación</th><th>Cliente</th><th>Período</th><th>Vencimiento</th><th>Estado</th><th>Acciones</th>
+	</tr></thead><tbody>
 	{% for obligacion in obligaciones %}
 		<tr>
+			{% if puede_gestionar %}<td class="obligation-select-cell"><input type="checkbox" name="obligacion_ids" value="{{ obligacion.pk }}" form="obligation-delete-form" data-obligation-select aria-label="Seleccionar {{ obligacion.tipo.nombre }} {{ obligacion.periodo_etiqueta }} de {{ obligacion.cliente.nombre }}" {% if obligacion.motivo_bloqueo_eliminacion %}disabled title="{{ obligacion.motivo_bloqueo_eliminacion }}"{% endif %}></td>{% endif %}
 			<td><strong>{{ obligacion.tipo.nombre }}</strong><small>{{ obligacion.tipo.get_periodicidad_display }}</small></td>
 			<td>{{ obligacion.cliente.nombre }}{% if obligacion.cliente.nit %}<small>NIT {{ obligacion.cliente.nit }}</small>{% endif %}</td>
 			<td>{{ obligacion.periodo_etiqueta }}</td>
@@ -36,9 +49,14 @@
 			<td class="obligation-actions">
 				{% if puede_gestionar %}
 				<a href="{% url 'tareas:index' %}?q={{ obligacion.cliente.nombre|urlencode }}">Abrir tarea</a>
+				{% if obligacion.motivo_bloqueo_eliminacion %}
+				<span class="obligation-delete-protected" title="{{ obligacion.motivo_bloqueo_eliminacion }}">Protegida</span>
+				<small class="obligation-delete-reason">{{ obligacion.motivo_bloqueo_eliminacion }}</small>
+				{% else %}
 				<button class="obligation-delete-button" type="button" title="Eliminar obligación" aria-label="Eliminar {{ obligacion.tipo.nombre }} {{ obligacion.periodo_etiqueta }} de {{ obligacion.cliente.nombre }}" aria-haspopup="dialog" aria-controls="obligation-delete-modal" aria-expanded="false" data-open-obligation-delete data-delete-url="{% url 'obligaciones:eliminar' obligacion.pk %}" data-delete-label="{{ obligacion.tipo.nombre }} · {{ obligacion.periodo_etiqueta }} · {{ obligacion.cliente.nombre }}">
 					<svg class="icon" aria-hidden="true"><use href="{% static 'img/iconos.svg' %}#trash"></use></svg>
 				</button>
+				{% endif %}
 				{% endif %}
 				{% if puede_gestionar and not obligacion.fecha_vencimiento %}
 				<form method="post" action="{% url 'obligaciones:actualizar_vencimiento' obligacion.pk %}">
@@ -49,7 +67,7 @@
 				{% endif %}
 			</td>
 		</tr>
-	{% empty %}<tr><td colspan="6" class="obligation-empty">No hay obligaciones para este período. Configura clientes y genera el período para comenzar.</td></tr>{% endfor %}
+	{% empty %}<tr><td colspan="{% if puede_gestionar %}7{% else %}6{% endif %}" class="obligation-empty">No hay obligaciones para este período. Configura clientes y genera el período para comenzar.</td></tr>{% endfor %}
 	</tbody></table></div>
 	{% if page_obj.has_other_pages %}<nav class="obligation-pagination" aria-label="Paginación">{% if page_obj.has_previous %}<a href="?{{ query_string }}&pagina={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{{ query_string }}&pagina={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
 </section>
@@ -58,18 +76,26 @@
 	<div class="obligation-delete-modal__backdrop" data-close-obligation-delete></div>
 	<div class="obligation-delete-modal__panel">
 		<header>
-			<div><p class="eyebrow">CONFIRMAR ACCIÓN</p><h2 id="obligation-delete-title">Eliminar obligación</h2></div>
+			<div><p class="eyebrow">CONFIRMAR ACCIÓN</p><h2 id="obligation-delete-title" data-delete-obligation-title>Eliminar obligación</h2></div>
 			<button class="obligation-button obligation-button--quiet" type="button" data-close-obligation-delete>Cerrar</button>
 		</header>
 		<div class="obligation-delete-modal__content">
-			<p>¿Eliminar <strong data-delete-obligation-label></strong> y su tarea asociada?</p>
-			<p>Los cobros vinculados se conservarán.</p>
-			<form method="post" data-delete-obligation-form>
+			<p data-delete-obligation-single-question>¿Eliminar <strong data-delete-obligation-label></strong> y su tarea asociada?</p>
+			<p data-delete-obligation-bulk-question hidden></p>
+			<p>Las obligaciones con cobros asociados o actividad en su tarea no se borrarán; sus registros quedarán intactos.</p>
+			<form id="obligation-delete-form" method="post" data-delete-obligation-form>
 				{% csrf_token %}
 				<input type="hidden" name="volver" value="{{ volver }}">
+				<input type="hidden" name="modo" value="individual" data-delete-mode-field>
+				<input type="hidden" name="q" value="{{ busqueda }}">
+				<input type="hidden" name="tipo" value="{{ tipo_filtro }}">
+				<input type="hidden" name="anio" value="{{ anio }}">
+				<input type="hidden" name="periodicidad" value="{{ periodicidad }}">
+				<input type="hidden" name="periodo_numero" value="{{ periodo_numero }}">
+				<input type="hidden" name="estado" value="{{ estado_filtro }}">
 				<footer>
 					<button class="obligation-button obligation-button--quiet" type="button" data-close-obligation-delete>Cancelar</button>
-					<button class="obligation-button obligation-button--danger" type="submit">Eliminar</button>
+					<button class="obligation-button obligation-button--danger" type="submit" data-delete-obligation-confirm>Eliminar</button>
 				</footer>
 			</form>
 		</div>

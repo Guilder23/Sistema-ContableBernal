@@ -315,6 +315,7 @@ def subir_evidencia(request, tarea_id):
         referencia=tarea.titulo,
         titulo=f'Evidencia agregada a tarea: {tarea.titulo}',
         descripcion=tarea.evidencia_nombre,
+        obligacion=tarea.obligacion,
     )
     if archivo_anterior and archivo_anterior != tarea.evidencia.name:
         tarea.evidencia.storage.delete(archivo_anterior)
@@ -355,6 +356,7 @@ def eliminar_evidencia(request, tarea_id):
             referencia=tarea.titulo,
             titulo=f'Evidencia eliminada de tarea: {tarea.titulo}',
             descripcion=nombre_evidencia,
+            obligacion=tarea.obligacion,
         )
         messages.success(request, 'Se eliminó la evidencia de la tarea.')
     return _volver(request)
