@@ -174,6 +174,13 @@ class PagoHonorario(models.Model):
 		on_delete=models.CASCADE,
 		related_name='pagos',
 	)
+	recibo = models.ForeignKey(
+		'ReciboIngreso',
+		null=True,
+		blank=True,
+		on_delete=models.SET_NULL,
+		related_name='aplicaciones',
+	)
 	monto = models.DecimalField(max_digits=10, decimal_places=2)
 	fecha_pago = models.DateField()
 	numero_recibo = models.CharField(max_length=60, blank=True)
@@ -206,6 +213,43 @@ class PagoHonorario(models.Model):
 
 	def __str__(self):
 		return f'Pago Bs {self.monto} - {self.cobro.cliente.nombre} ({self.fecha_pago})'
+
+
+class ReciboIngreso(models.Model):
+	cliente = models.ForeignKey(
+		'clientes.Cliente',
+		on_delete=models.CASCADE,
+		related_name='recibos_ingreso',
+	)
+	numero_recibo = models.CharField(max_length=60)
+	fecha_pago = models.DateField()
+	metodo_pago = models.CharField(
+		max_length=20,
+		choices=PagoHonorario.MetodoPago.choices,
+		default=PagoHonorario.MetodoPago.EFECTIVO,
+	)
+	comprobante = models.FileField(upload_to='comprobantes/pagos/%Y/%m/', blank=True)
+	observaciones = models.TextField(blank=True)
+	registrado_por = models.ForeignKey(
+		settings.AUTH_USER_MODEL,
+		null=True,
+		blank=True,
+		on_delete=models.SET_NULL,
+		related_name='recibos_ingreso_registrados',
+	)
+	creado_en = models.DateTimeField(auto_now_add=True)
+
+	class Meta:
+		ordering = ('-fecha_pago', '-creado_en')
+		verbose_name = 'recibo de ingreso'
+		verbose_name_plural = 'recibos de ingreso'
+
+	@property
+	def monto_total(self):
+		return sum((aplicacion.monto for aplicacion in self.aplicaciones.all()), Decimal('0.00'))
+
+	def __str__(self):
+		return f'{self.numero_recibo} - {self.cliente.nombre} (Bs {self.monto_total})'
 
 
 SERVICIOS_RECURRENTES = frozenset({

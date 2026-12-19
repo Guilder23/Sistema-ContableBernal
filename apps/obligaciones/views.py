@@ -3,8 +3,9 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.db.models import Case, CharField, Count, Exists, F, IntegerField, OuterRef, Prefetch, Q, Value, When
 from django.db.models.deletion import ProtectedError
+from django.db.models.functions import Cast, Concat
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -22,6 +23,7 @@ from apps.historial.services import (
 	descripcion_cambio_estado,
 	registrar_historial,
 )
+from apps.tareas.models import Tarea
 from .models import (
 	PERIODOS_POR_PERIODICIDAD,
 	MESES,
@@ -59,19 +61,16 @@ def _redirigir_obligaciones(request):
     return redirect('obligaciones:index')
 
 
-
-@login_required
-def index(request):
-    hoy = timezone.localdate()
-    periodicidad = request.GET.get('periodicidad', '')
+def _obligaciones_filtradas(parametros):
+    periodicidad = parametros.get('periodicidad', '')
     periodicidades_validas = {valor for valor, _ in TipoObligacion.Periodicidad.choices}
     if periodicidad not in periodicidades_validas:
         periodicidad = ''
 
     anio = ''
     try:
-        if request.GET.get('anio', '').strip():
-            anio = int(request.GET['anio'])
+        if parametros.get('anio', '').strip():
+            anio = int(parametros['anio'])
         if anio and not 2000 <= anio <= 2200:
             raise ValueError
     except (TypeError, ValueError):
@@ -79,7 +78,7 @@ def index(request):
 
     numero = ''
     try:
-        numero_raw = request.GET.get('periodo_numero', '').strip()
+        numero_raw = parametros.get('periodo_numero', '').strip()
         if numero_raw:
             numero = int(numero_raw)
     except (TypeError, ValueError):
@@ -94,17 +93,10 @@ def index(request):
     else:
         numero = ''
 
-    obligaciones = Obligacion.objects.select_related('cliente', 'tipo', 'completada_por').annotate(
-        nit_ultimo_digito=Case(
-            *(
-                When(cliente__nit__regex=rf'{digito}[^0-9]*$', then=Value(digito))
-                for digito in range(10)
-            ),
-            default=Value(10),
-            output_field=IntegerField(),
-        )
-    )
-    busqueda = request.GET.get('q', '').strip()
+    busqueda = parametros.get('q', '').strip()
+    tipo_filtro = parametros.get('tipo', '')
+    estado_filtro = parametros.get('estado', '')
+    obligaciones = Obligacion.objects.all()
     if busqueda:
         obligaciones = obligaciones.filter(
             Q(cliente__nombre__icontains=busqueda) | Q(cliente__nit__icontains=busqueda)
@@ -115,13 +107,176 @@ def index(request):
         obligaciones = obligaciones.filter(anio=anio)
     if numero != '':
         obligaciones = obligaciones.filter(periodo_numero=numero)
-    tipo_filtro = request.GET.get('tipo', '')
     if tipo_filtro.isdigit():
         obligaciones = obligaciones.filter(tipo_id=int(tipo_filtro))
-    estado_filtro = request.GET.get('estado', '')
     estados_validos = {valor for valor, _ in Obligacion.Estado.choices}
     if estado_filtro in estados_validos:
         obligaciones = obligaciones.filter(estado=estado_filtro)
+
+    return obligaciones, {
+        'periodicidad': periodicidad,
+        'anio': anio,
+        'numero': numero,
+        'busqueda': busqueda,
+        'tipo_filtro': tipo_filtro,
+        'estado_filtro': estado_filtro,
+    }
+
+
+def _obligaciones_eliminables(obligaciones):
+    anio_texto = Cast(F('anio'), CharField())
+    mes_inicio = Case(
+        *(When(periodo_inicio__month=numero, then=Value(nombre)) for numero, nombre in MESES),
+        output_field=CharField(),
+    )
+    mes_fin = Case(
+        *(When(periodo_fin__month=numero, then=Value(nombre)) for numero, nombre in MESES),
+        output_field=CharField(),
+    )
+    periodo_etiqueta = Case(
+        When(
+            tipo__periodicidad=TipoObligacion.Periodicidad.MENSUAL,
+            then=Concat(mes_inicio, Value(' '), anio_texto),
+        ),
+        When(
+            tipo__periodicidad=TipoObligacion.Periodicidad.BIMENSUAL,
+            then=Concat(mes_inicio, Value('-'), mes_fin, Value(' '), anio_texto),
+        ),
+        When(
+            tipo__periodicidad=TipoObligacion.Periodicidad.TRIMESTRAL,
+            then=Concat(Cast(F('periodo_numero'), CharField()), Value('.er trimestre '), anio_texto),
+        ),
+        When(
+            tipo__periodicidad=TipoObligacion.Periodicidad.SEMESTRAL,
+            then=Concat(
+                Case(
+                    When(periodo_numero=1, then=Value('Primer')),
+                    default=Value('Segundo'),
+                    output_field=CharField(),
+                ),
+                Value(' semestre '),
+                anio_texto,
+            ),
+        ),
+        default=Concat(Value('Ejercicio fiscal '), anio_texto),
+        output_field=CharField(),
+    )
+    historial_evidencia_legacy = EntradaHistorial.objects.filter(
+        cliente_id=OuterRef('cliente_id'),
+        tipo_accion=EntradaHistorial.TipoAccion.DOCUMENTO,
+        seccion=EntradaHistorial.Seccion.DOCUMENTOS,
+        referencia=OuterRef('titulo_tarea'),
+        titulo__startswith='Evidencia ',
+    )
+    tarea_con_actividad = Tarea.objects.filter(obligacion_id=OuterRef('pk')).filter(
+        Q(responsable__isnull=False)
+        | Q(asignada_por__isnull=False)
+        | ~Q(prioridad=Tarea.Prioridad.NORMAL)
+        | ~Q(observaciones='')
+        | ~Q(evidencia='')
+        | Q(evidencia_subida_por__isnull=False)
+    )
+    historial_de_tarea = EntradaHistorial.objects.filter(
+        obligacion_id=OuterRef('pk'),
+        tipo_accion__in=(EntradaHistorial.TipoAccion.TAREA, EntradaHistorial.TipoAccion.DOCUMENTO),
+    )
+    return (
+        obligaciones.filter(
+            estado=Obligacion.Estado.PENDIENTE,
+            cobro__isnull=True,
+            completada_por__isnull=True,
+            completada_en__isnull=True,
+        )
+        .filter(
+            Q(tarea__isnull=True)
+            | (
+                Q(tarea__responsable__isnull=True)
+                & Q(tarea__asignada_por__isnull=True)
+                & Q(tarea__prioridad=Tarea.Prioridad.NORMAL)
+                & Q(tarea__observaciones='')
+                & Q(tarea__evidencia='')
+                & Q(tarea__evidencia_subida_por__isnull=True)
+            )
+        )
+        .annotate(
+            titulo_tarea=Concat(F('tipo__nombre'), Value(' - '), periodo_etiqueta, output_field=CharField()),
+            tarea_con_actividad=Exists(tarea_con_actividad),
+            historial_de_tarea=Exists(historial_de_tarea),
+            evidencia_legacy=Exists(historial_evidencia_legacy),
+        )
+        .filter(tarea_con_actividad=False, historial_de_tarea=False, evidencia_legacy=False)
+    )
+
+
+def _motivo_bloqueo_eliminacion(obligacion):
+    if obligacion.cobro_id:
+        return 'Tiene un cobro de honorarios vinculado.'
+    if (
+        obligacion.estado != Obligacion.Estado.PENDIENTE
+        or obligacion.completada_por_id
+        or obligacion.completada_en
+    ):
+        return 'Su estado ya avanzó; anúlala o consérvala para mantener el historial.'
+
+    try:
+        tarea = obligacion.tarea
+    except Tarea.DoesNotExist:
+        tarea = None
+    if tarea:
+        if tarea.responsable_id or tarea.asignada_por_id:
+            return 'La tarea está asignada.'
+        if tarea.prioridad != Tarea.Prioridad.NORMAL:
+            return 'La tarea tiene una prioridad modificada.'
+        if tarea.observaciones:
+            return 'La tarea tiene comentarios o notas.'
+        if tarea.evidencia or tarea.evidencia_subida_por_id:
+            return 'La tarea tiene evidencia asociada.'
+    if any(
+        entrada.tipo_accion in (EntradaHistorial.TipoAccion.TAREA, EntradaHistorial.TipoAccion.DOCUMENTO)
+        for entrada in obligacion.entradas_historial.all()
+    ):
+        return 'La tarea tiene actividad o evidencia registrada en su historial.'
+    if tarea and EntradaHistorial.objects.filter(
+        cliente_id=obligacion.cliente_id,
+        tipo_accion=EntradaHistorial.TipoAccion.DOCUMENTO,
+        seccion=EntradaHistorial.Seccion.DOCUMENTOS,
+        referencia=tarea.titulo,
+        titulo__startswith='Evidencia ',
+    ).exists():
+        return 'La tarea tiene evidencia registrada en su historial.'
+    return ''
+
+
+
+@login_required
+def index(request):
+    hoy = timezone.localdate()
+    obligaciones, filtros = _obligaciones_filtradas(request.GET)
+    periodicidad = filtros['periodicidad']
+    anio = filtros['anio']
+    numero = filtros['numero']
+    busqueda = filtros['busqueda']
+    tipo_filtro = filtros['tipo_filtro']
+    estado_filtro = filtros['estado_filtro']
+    obligaciones = obligaciones.select_related(
+        'cliente', 'tipo', 'completada_por', 'tarea',
+    ).prefetch_related(
+        Prefetch(
+            'entradas_historial',
+            queryset=EntradaHistorial.objects.filter(
+                tipo_accion__in=(EntradaHistorial.TipoAccion.TAREA, EntradaHistorial.TipoAccion.DOCUMENTO),
+            ),
+        ),
+    ).annotate(
+        nit_ultimo_digito=Case(
+            *(
+                When(cliente__nit__regex=rf'{digito}[^0-9]*$', then=Value(digito))
+                for digito in range(10)
+            ),
+            default=Value(10),
+            output_field=IntegerField(),
+        )
+    )
 
     obligaciones = obligaciones.order_by(
         'nit_ultimo_digito',
@@ -132,6 +287,11 @@ def index(request):
     query_params = request.GET.copy()
     query_params.pop('pagina', None)
     pagina = Paginator(obligaciones, 40).get_page(request.GET.get('pagina'))
+    obligaciones_pagina = list(pagina.object_list)
+    for obligacion in obligaciones_pagina:
+        obligacion.motivo_bloqueo_eliminacion = _motivo_bloqueo_eliminacion(obligacion)
+    total_periodo = obligaciones.count()
+    eliminables_periodo = _obligaciones_eliminables(obligaciones).count()
 
     anios_disponibles = set(Obligacion.objects.values_list('anio', flat=True))
     anios_disponibles.add(hoy.year)
@@ -147,7 +307,7 @@ def index(request):
         'titulo_modulo': 'Obligaciones',
         'descripcion_modulo': 'Genera y controla los vencimientos configurados en la cuenta de cada cliente.',
         'modulo_activo': 'obligaciones',
-        'obligaciones': pagina.object_list,
+        'obligaciones': obligaciones_pagina,
         'page_obj': pagina,
         'query_string': query_params.urlencode(),
         'volver': request.get_full_path(),
@@ -172,7 +332,9 @@ def index(request):
         'generacion_periodos': PERIODOS_POR_PERIODICIDAD[TipoObligacion.Periodicidad.MENSUAL],
         'estado_filtro': estado_filtro,
         'puede_gestionar': puede_gestionar_clientes(request.user),
-        'total_periodo': obligaciones.count(),
+        'total_periodo': total_periodo,
+        'eliminables_periodo': eliminables_periodo,
+        'bloqueadas_periodo': total_periodo - eliminables_periodo,
         'pendientes_periodo': obligaciones.filter(estado=Obligacion.Estado.PENDIENTE).count(),
         'vencidas_periodo': obligaciones.filter(
             estado__in=(Obligacion.Estado.PENDIENTE, Obligacion.Estado.EN_PROCESO),
@@ -396,13 +558,24 @@ def generar(request):
 @transaction.atomic
 def eliminar_obligacion(request, obligacion_id):
     obligacion = get_object_or_404(
-        Obligacion.objects.select_related('cliente', 'tipo'),
+        Obligacion.objects.select_related('cliente', 'tipo', 'tarea').prefetch_related(
+            Prefetch(
+                'entradas_historial',
+                queryset=EntradaHistorial.objects.filter(
+                    tipo_accion__in=(EntradaHistorial.TipoAccion.TAREA, EntradaHistorial.TipoAccion.DOCUMENTO),
+                ),
+            ),
+        ),
         pk=obligacion_id,
     )
+    motivo_bloqueo = _motivo_bloqueo_eliminacion(obligacion)
+    if motivo_bloqueo:
+        messages.error(request, f'No se puede eliminar esta obligación. {motivo_bloqueo}')
+        return _redirigir_obligaciones(request)
+
     cliente = obligacion.cliente
     tipo_nombre = obligacion.tipo.nombre
     periodo = obligacion.periodo_etiqueta
-    tenia_cobro = obligacion.cobro_id is not None
     obligacion.delete()
 
     registrar_historial(
@@ -412,15 +585,86 @@ def eliminar_obligacion(request, obligacion_id):
         seccion=EntradaHistorial.Seccion.OBLIGACIONES,
         referencia=tipo_nombre,
         titulo=f'Obligación eliminada: {tipo_nombre}',
-        descripcion=f'{periodo} · Se eliminó también la tarea asociada.',
+        descripcion=f'{periodo} · Se eliminó también la tarea sin actividad asociada.',
     )
-    if tenia_cobro:
+    messages.success(request, 'Se eliminó la obligación y su tarea sin actividad asociada.')
+    return _redirigir_obligaciones(request)
+
+
+@solo_gestores_clientes
+@require_POST
+@transaction.atomic
+def eliminar_obligaciones_masivo(request):
+    modo = request.POST.get('modo', '')
+    obligaciones, _ = _obligaciones_filtradas(request.POST)
+    total_coincidentes = obligaciones.count()
+    if modo == 'seleccionadas':
+        ids_raw = request.POST.getlist('obligacion_ids')
+        if (
+            not ids_raw
+            or any(not valor.isdigit() for valor in ids_raw)
+            or len(set(ids_raw)) != len(ids_raw)
+        ):
+            messages.error(request, 'Selecciona obligaciones válidas para eliminar.')
+            return _redirigir_obligaciones(request)
+        ids = [int(valor) for valor in ids_raw]
+        obligaciones = obligaciones.filter(pk__in=ids)
+    elif modo != 'filtradas':
+        messages.error(request, 'La solicitud de eliminación masiva no es válida.')
+        return _redirigir_obligaciones(request)
+
+    elegibles = _obligaciones_eliminables(obligaciones)
+    registros = list(
+        elegibles.select_for_update(of=('self',))
+        .select_related('cliente', 'tipo')
+        .order_by('pk')
+    )
+    if modo == 'seleccionadas' and len(registros) != len(ids):
+        messages.error(
+            request,
+            'No se eliminó ninguna: una o más obligaciones tienen un cobro asociado o actividad en su tarea.',
+        )
+        return _redirigir_obligaciones(request)
+    if not registros:
+        if modo == 'filtradas' and total_coincidentes:
+            messages.warning(
+                request,
+                f'No se eliminó ninguna obligación. Las {total_coincidentes} coincidentes tienen cobros '
+                'asociados o actividad en sus tareas.',
+            )
+        else:
+            messages.info(request, 'No hay obligaciones que coincidan con la acción solicitada.')
+        return _redirigir_obligaciones(request)
+
+    ids_registros = [obligacion.pk for obligacion in registros]
+    bloqueadas = max(0, total_coincidentes - len(registros)) if modo == 'filtradas' else 0
+    historial = [
+        EntradaHistorial(
+            cliente_id=obligacion.cliente_id,
+            usuario=request.user,
+            tipo_accion=EntradaHistorial.TipoAccion.OBLIGACION,
+            seccion=EntradaHistorial.Seccion.OBLIGACIONES,
+            referencia=obligacion.tipo.nombre[:180],
+            titulo=f'Obligación eliminada: {obligacion.tipo.nombre}'[:150],
+            descripcion=f'{obligacion.periodo_etiqueta} · Se eliminó también la tarea sin actividad asociada.',
+        )
+        for obligacion in registros
+    ]
+    Obligacion.objects.filter(pk__in=ids_registros).delete()
+    EntradaHistorial.objects.bulk_create(historial, batch_size=500)
+
+    cantidad = len(registros)
+    if bloqueadas:
         messages.warning(
             request,
-            'Se eliminó la obligación y su tarea; el cobro asociado se conservó y quedó desvinculado.',
+            f'Se eliminaron {cantidad} obligaciones elegibles. '
+            f'{bloqueadas} quedaron protegidas por tener cobros asociados o actividad en sus tareas.',
         )
     else:
-        messages.success(request, 'Se eliminó la obligación y su tarea asociada.')
+        messages.success(
+            request,
+            f'Se eliminaron {cantidad} obligaciones elegibles y sus tareas sin actividad.',
+        )
     return _redirigir_obligaciones(request)
 
 

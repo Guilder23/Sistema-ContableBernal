@@ -102,6 +102,19 @@ class TareasIntegracionTests(TestCase):
 		respuesta = self.client.get(reverse('tareas:descargar_evidencia', args=(self.tarea.pk,)))
 		self.assertEqual(respuesta.status_code, 200)
 		self.assertIn(b'%PDF evidencia', b''.join(respuesta.streaming_content))
+		self.assertTrue(EntradaHistorial.objects.filter(
+			obligacion=self.obligacion,
+			tipo_accion=EntradaHistorial.TipoAccion.DOCUMENTO,
+			titulo__startswith='Evidencia agregada a tarea:',
+		).exists())
+
+		respuesta = self.client.post(reverse('tareas:eliminar_evidencia', args=(self.tarea.pk,)))
+		self.assertEqual(respuesta.status_code, 302)
+		self.assertTrue(EntradaHistorial.objects.filter(
+			obligacion=self.obligacion,
+			tipo_accion=EntradaHistorial.TipoAccion.DOCUMENTO,
+			titulo__startswith='Evidencia eliminada de tarea:',
+		).exists())
 
 	def test_pantalla_filtra_por_estado_y_muestra_tarea(self):
 		self.client.force_login(self.admin)

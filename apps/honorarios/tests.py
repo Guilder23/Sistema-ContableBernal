@@ -56,6 +56,30 @@ class AmortizacionCobrosTests(TestCase):
 		self.assertEqual(respuesta.status_code, 200)
 		self.assertContains(respuesta, self.cobro.concepto)
 
+	def test_cobros_se_ordenan_por_ultimo_digito_del_nit(self):
+		cobros_ordenados = [self.cobro]
+		for digito, periodo in ((0, 1), (2, 2), (9, 3)):
+			cliente = Cliente.objects.create(
+				nombre=f'Cliente NIT terminado en {digito}',
+				nit=f'12345678-{digito}',
+			)
+			cobros_ordenados.append(CobroHonorario.objects.create(
+				cliente=cliente,
+				periodo_tipo=CobroHonorario.Periodicidad.MENSUAL,
+				anio=2026,
+				periodo_numero=periodo,
+				concepto=f'Cobro NIT {digito}',
+				monto_total='100.00',
+			))
+		cobros_ordenados.sort(key=lambda cobro: int(cobro.cliente.nit[-1]))
+
+		respuesta = self.client.get(reverse('honorarios:index'), {'anio': '2026'})
+
+		self.assertEqual(
+			[cobro.pk for cobro in respuesta.context['cobros']],
+			[cobro.pk for cobro in cobros_ordenados],
+		)
+
 	def test_rechaza_amortizacion_mayor_al_saldo_pendiente(self):
 		respuesta = self.client.post(reverse('honorarios:registrar_pago'), {
 			'cobro_id': self.cobro.pk,

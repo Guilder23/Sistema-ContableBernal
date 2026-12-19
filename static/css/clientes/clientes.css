@@ -117,6 +117,16 @@
   border-collapse: collapse;
   text-align: left;
 }
+.clients-table--directory {
+  table-layout: fixed;
+}
+.clients-table--directory th:nth-child(1) { width: 20%; }
+.clients-table--directory th:nth-child(2) { width: 25%; }
+.clients-table--directory th:nth-child(3) { width: 13%; }
+.clients-table--directory th:nth-child(4) { width: 13%; }
+.clients-table--directory th:nth-child(5) { width: 11%; }
+.clients-table--directory th:nth-child(6) { width: 8%; }
+.clients-table--directory th:nth-child(7) { width: 10%; }
 .clients-table th {
   padding: 11px 10px;
   border-top: 1px solid var(--line);
@@ -132,6 +142,14 @@
   color: #4e5e54;
   font-size: 14px;
   white-space: nowrap;
+}
+.clients-table--directory .client-company-column,
+.clients-table--directory .client-company-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clients-table--directory .client-company-name {
+  display: block;
 }
 .clients-table tr.cobro-row--extraordinario td {
   background: #fff5e9;

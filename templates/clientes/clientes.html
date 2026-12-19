@@ -65,11 +65,11 @@
     <span>{{ total_clientes }} cliente{{ total_clientes|pluralize:"s" }}{% if page_obj.paginator.count %} · {{ page_obj.start_index }}–{{ page_obj.end_index }}{% endif %}</span>
   </div>
   <div class="clients-table-scroll">
-    <table class="clients-table">
+    <table class="clients-table clients-table--directory">
       <thead>
         <tr>
           <th>Cliente</th>
-          <th>Empresa</th>
+          <th class="client-company-column">Empresa</th>
           <th>Tipo</th>
           <th>Actividad</th>
           <th>Contacto</th>
@@ -89,7 +89,7 @@
               </span>
             </div>
           </td>
-          <td>{% if cliente.razon_social %}{{ cliente.razon_social }}{% else %}<span class="client-muted">—</span>{% endif %}</td>
+          <td class="client-company-column">{% if cliente.razon_social %}<span class="client-company-name" title="{{ cliente.razon_social }}">{{ cliente.razon_social }}</span>{% else %}<span class="client-muted">—</span>{% endif %}</td>
           <td>{{ cliente.get_tipo_display }}</td>
           <td>{{ cliente.get_actividad_display }}</td>
           <td>{% if cliente.telefono %}{{ cliente.telefono }}{% elif cliente.whatsapp %}{{ cliente.whatsapp }}{% else %}<span class="client-muted">—</span>{% endif %}</td>

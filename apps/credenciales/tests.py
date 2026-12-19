@@ -1,7 +1,10 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
 
+from apps.clientes.models import Cliente
 from .permissions import CREDENCIALES_REAUTH_SESSION_KEY
+from .models import Credencial
 
 
 class CredencialesReautenticacionTests(TestCase):
@@ -74,3 +77,19 @@ class CredencialesReautenticacionTests(TestCase):
 			self.client.get('/credenciales/'),
 			'/usuarios/login/?next=/credenciales/&reauth=credenciales',
 		)
+
+	def test_admin_permite_gestionar_credencial_sin_exponer_secretos(self):
+		cliente = Cliente.objects.create(nombre='Cliente admin de credenciales', nit='CRED-ADMIN')
+		credencial = Credencial.objects.create(
+			cliente=cliente,
+			usuario='usuario-secreto',
+			password='contrasena-secreta',
+			codigo_extra='codigo-secreto',
+		)
+
+		respuesta = self.client.get(reverse('admin:credenciales_credencial_change', args=[credencial.pk]))
+
+		self.assertEqual(respuesta.status_code, 200)
+		self.assertContains(respuesta, 'usuario-secreto')
+		self.assertNotContains(respuesta, 'contrasena-secreta')
+		self.assertNotContains(respuesta, 'codigo-secreto')

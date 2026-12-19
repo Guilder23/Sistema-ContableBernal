@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Prefetch, Q, Sum
+from django.db.models import Case, IntegerField, Prefetch, Q, Sum, Value, When
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -83,6 +83,17 @@ def index(request):
 			'obligaciones__tipo',
 		)
 		.all()
+		.annotate(
+			nit_ultimo_digito=Case(
+				*(
+					When(cliente__nit__regex=rf'{digito}[^0-9]*$', then=Value(digito))
+					for digito in range(10)
+				),
+				default=Value(10),
+				output_field=IntegerField(),
+			)
+		)
+		.order_by('nit_ultimo_digito', '-anio', '-periodo_numero', 'cliente__nombre')
 	)
 
 	if busqueda:

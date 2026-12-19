@@ -68,6 +68,32 @@ class GestionClientesTests(TestCase):
 			self.assertRegex(html, rf'css/clientes/modals/{modal}(?:\.[\w-]+)?\.css')
 			self.assertRegex(html, rf'js/clientes/modals/{modal}(?:\.[\w-]+)?\.js')
 
+	def test_directorio_ordena_clientes_por_ultimo_digito_del_nit(self):
+		clientes = (
+			('NIT termina en 7', '7777'),
+			('NIT termina en 1', '1111'),
+			('NIT termina en 0', '1110'),
+			('NIT termina en 9', '2229'),
+			('NIT termina en 4', '1234'),
+			('Cliente sin NIT', None),
+		)
+		for nombre, nit in clientes:
+			Cliente.objects.create(nombre=nombre, nit=nit)
+
+		response = self.client.get('/clientes/')
+
+		self.assertEqual(
+			[nombre for nombre in response.context['clientes'].values_list('nombre', flat=True)],
+			[
+				'NIT termina en 0',
+				'NIT termina en 1',
+				'NIT termina en 4',
+				'NIT termina en 7',
+				'NIT termina en 9',
+				'Cliente sin NIT',
+			],
+		)
+
 	def test_boton_editar_incluye_datos_guardados_del_cliente(self):
 		cliente = Cliente.objects.create(
 			nombre='Cliente con datos',
